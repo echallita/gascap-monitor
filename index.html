@@ -23,7 +23,8 @@ h1{font-size:18px;margin:0 6px 0 0}
 main{padding:12px 16px 96px;max-width:860px;margin:0 auto}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .card h2{font-size:16px;margin:0 0 8px}
-button.b{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 15px;font-size:15px;min-height:44px;cursor:pointer}
+button.b,a.b{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 15px;font-size:15px;min-height:44px;cursor:pointer}
+a.b{text-decoration:none;display:inline-flex;align-items:center;font-family:inherit}
 button.b.primary{background:var(--accent);color:var(--accentInk);border-color:var(--accent);font-weight:600}
 button.b.danger{color:var(--bad);border-color:var(--bad)}
 button.b:disabled{opacity:.45}
@@ -43,6 +44,14 @@ nav button.on{color:var(--accent);font-weight:700}
 .meter{grid-column:1/-1;height:10px;background:var(--panel2);border-radius:6px;overflow:hidden}
 .meter i{display:block;height:100%;background:var(--accent);width:0}
 .fresh{color:var(--ok)}.stale{color:var(--mute)}
+.tag .fixl{grid-column:1/-1;font-size:15px;display:flex;gap:6px 10px;flex-wrap:wrap;align-items:baseline}
+.tag .fixl .co{font-family:var(--mono);font-weight:700}
+.tag .fixl.none{color:var(--mute);font-size:14px}
+.newfix{color:var(--accent);font-weight:700}
+#fFix{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;max-width:520px;width:100%}
+#fFix .co{font-family:var(--mono);font-size:22px;font-weight:700;user-select:all}
+#fFix .dist{font-size:20px;font-weight:700;margin-top:4px}
+#fFix .row{justify-content:center;margin-top:8px}
 .feed{font-family:var(--mono);font-size:13px;max-height:60vh;overflow:auto;background:var(--panel2);border-radius:10px;padding:8px}
 .feed div{padding:4px 0;border-bottom:1px solid var(--line);word-break:break-all}
 .feed .tagline{color:var(--ok)}.feed .act{color:var(--warn)}.feed .err{color:var(--bad)}
@@ -525,7 +534,14 @@ function applyEvent(e, live) {
     if (!t) { t = { id: b.id, n: 0, hist: [], best: null }; tags.set(b.id, t); }
     t.n++; t.last = e; t.vbat = b.vbat; t.hist.push({ t: e.t, rssi: e.rssi }); if (t.hist.length > 60) t.hist.shift();
     if (!t.best || e.rssi > t.best.rssi) t.best = e;
-    if (b.fix) t.fix = { lat: b.lat, lon: b.lon, t: e.t };
+    if (b.fix) {
+      const moved = t.fix ? distBearing(t.fix, b).d : 0;
+      if (!t.fix || moved > 15) {                // a new position from the tag (more than 15 m from the last one)
+        if (t.fix && live) feedLine(new Date(e.t).toLocaleTimeString() + "  tag " + b.id + " new position " + b.lat.toFixed(5) + ", " + b.lon.toFixed(5) + " (moved " + Math.round(moved) + " m)", "tagline");
+        t.fixSince = e.t;
+      }
+      t.fix = { lat: b.lat, lon: b.lon, alt: b.altM, t: e.t, first: t.fixSince };
+    }
     if (live) { beep(e.rssi); vibe(); }
   }
   if (live) {
@@ -559,12 +575,19 @@ function renderTags() {
     const m = el("div", null, "meter"), i = el("i"); i.style.width = meterPct(t.last.rssi) + "%"; m.appendChild(i); c.appendChild(m);
     const fresh = Date.now() - t.last.t < 120000;
     let sub = (fresh ? "● " : "○ ") + "heard " + ago(t.last.t) + " · " + trendOf(t) + " · SNR " + t.last.snr + " · " + t.n + " beacons · tag " + t.vbat.toFixed(2) + " V";
-    if (t.fix) { sub += " · tag fix"; if (phone) { const db = distBearing(phone, t.fix); sub += " " + Math.round(db.d) + " m " + db.card; } }
-    else sub += " · no tag fix";
     sub += " · best " + t.best.rssi + " dBm";
     if (wokeLeft(t.id)) sub += " · AWAKE (beacons every 3 s)";
     const nd = tagRecCount(t.id); if (nd) sub += " · " + nd + " records downloaded";
     c.appendChild(el("div", sub, "sub " + (fresh ? "fresh" : "stale")));
+    const fl = el("div", null, "fixl" + (t.fix ? "" : " none"));
+    if (t.fix) {
+      fl.appendChild(el("span", "📍"));
+      fl.appendChild(el("span", t.fix.lat.toFixed(5) + ", " + t.fix.lon.toFixed(5), "co"));
+      if (phone) { const db = distBearing(phone, t.fix); fl.appendChild(el("span", fmtDist(db.d) + " " + db.card + " of you")); }
+      fl.appendChild(el("span", "heard " + ago(t.fix.t), "mute"));
+      if (t.fixSince && Date.now() - t.fixSince < 120000 && t.n > 1) fl.appendChild(el("span", "new position", "newfix"));
+    } else fl.textContent = "no GPS fix from this tag yet: follow the signal";
+    c.appendChild(fl);
     list.appendChild(c);
   }
 }
@@ -578,7 +601,7 @@ function renderFind() {
   const wl = wokeLeft(t.id);
   $("#fAgo").textContent = "heard " + ago(t.last.t) + " · SNR " + t.last.snr + " · best " + t.best.rssi + " dBm" +
     (wl ? " · awake: a beacon every ~3 s, " + Math.ceil(wl / 60000) + " min left" : " · at rest: one beacon a minute");
-  $("#fFix").textContent = t.fix ? (phone ? (() => { const db = distBearing(phone, t.fix); return "tag's own fix: " + Math.round(db.d) + " m to the " + db.card + " (" + Math.round(db.br) + "°), " + ago(t.fix.t); })() : "tag sent a fix; turn on phone GPS for distance") : "the tag has no GPS fix: follow the signal";
+  renderFixBox(t);
   const svg = $("#spark"); svg.innerHTML = "";
   const h = t.hist; if (h.length > 1) {
     const pts = h.map((x, i) => (i / (h.length - 1) * 300).toFixed(1) + "," + (90 - meterPct(x.rssi) * 0.9).toFixed(1)).join(" ");
@@ -586,6 +609,30 @@ function renderFind() {
   }
 }
 $("#fClose").onclick = () => { findId = null; renderFind(); };
+function fmtDist(d) { return d < 1000 ? Math.round(d) + " m" : (d / 1000).toFixed(d < 10000 ? 2 : 1) + " km"; }
+let fixBoxKey = "";
+function renderFixBox(t) {
+  const box = $("#fFix");
+  if (!t.fix) { if (fixBoxKey !== "none") { box.innerHTML = ""; box.appendChild(el("div", "No GPS fix from this tag yet: follow the signal.", "mute")); fixBoxKey = "none"; } return; }
+  const f = t.fix, db = phone ? distBearing(phone, f) : null;
+  const key = [f.lat, f.lon, f.t, db ? Math.round(db.d) + db.card : "", Math.floor(Date.now() / 5000)].join("|");
+  if (key === fixBoxKey) return; fixBoxKey = key;
+  box.innerHTML = "";
+  box.appendChild(el("div", "Tag's own GPS fix", "mute small"));
+  box.appendChild(el("div", f.lat.toFixed(6) + ", " + f.lon.toFixed(6), "co"));
+  box.appendChild(el("div", "height " + Math.round(f.alt) + " m · heard " + ago(f.t) + (f.first && f.first !== f.t ? " · at this spot since " + ago(f.first) : ""), "mute small"));
+  box.appendChild(el("div", db ? fmtDist(db.d) + " to the " + db.card + " (" + Math.round(db.br) + "°)" : "Turn on phone GPS (More) for distance and direction.", db ? "dist" : "mute small"));
+  const r = el("div", null, "row");
+  const cp = el("button", "Copy", "b"); cp.onclick = async () => { const txt = f.lat.toFixed(6) + ", " + f.lon.toFixed(6); try { await navigator.clipboard.writeText(txt); cp.textContent = "Copied"; } catch (e) { prompt("Copy the position:", txt); } setTimeout(() => { cp.textContent = "Copy"; }, 2000); };
+  r.appendChild(cp);
+  if (!ANDROID) {                                // laptop: a one-point GPX file for Google Earth, QGIS or any map program (works offline)
+    const g = el("button", "Save point (GPX)", "b");
+    g.onclick = () => download("tag_" + t.id + "_fix_" + stamp() + ".gpx", '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="GasCap Monitor" xmlns="http://www.topografix.com/GPX/1/1">\n<wpt lat="' + f.lat.toFixed(7) + '" lon="' + f.lon.toFixed(7) + '"><ele>' + f.alt.toFixed(1) + '</ele><time>' + new Date(f.t).toISOString() + '</time><name>tag ' + t.id + ' fix</name></wpt>\n</gpx>\n', "application/gpx+xml");
+    r.appendChild(g);
+  }
+  if (ANDROID) { const a = el("a", "Open in map app", "b"); a.href = "geo:" + f.lat.toFixed(6) + "," + f.lon.toFixed(6) + "?q=" + f.lat.toFixed(6) + "," + f.lon.toFixed(6) + "(tag%20" + t.id + ")"; a.style.textDecoration = "none"; a.style.display = "inline-flex"; a.style.alignItems = "center"; r.appendChild(a); }
+  box.appendChild(r);
+}
 
 /* ---------- wake a tag (GasCap_HikeLogger 1.2: WAKE,<id> -> TX line) ---------- */
 let fwVersion = "";

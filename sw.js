@@ -1,6 +1,6 @@
 // GasCap Monitor service worker: keeps the app usable offline in the field.
 // Bump VERSION when any cached file changes so phones pick up the new copy.
-const VERSION = "gascap-monitor-2.0.0";
+const VERSION = "gascap-monitor-2.0.1";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

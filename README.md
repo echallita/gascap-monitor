@@ -113,7 +113,11 @@ You need the app's files (7 files): `index.html`, `manifest.webmanifest`, `sw.js
 ### Find a tag
 
 1. Tap the tag's card. A big screen shows the signal number and a small graph.
-2. If the tag has a GPS fix, the screen also says e.g. **"tag's own fix: 143 m to the NE"**: walk that way.
+2. If the tag has a GPS fix, the screen shows the **tag's own position** (e.g. `6.260280, 9.078060`), its height, when it was heard, and, with phone GPS on, **"143 m to the NE"**: walk that way.
+   - **Copy** puts the position on the clipboard (paste it into a map app or a message to the team, privately).
+   - **Open in map app** (phone) opens it in Google Maps, OsmAnd or another installed map app. With offline maps downloaded in that app, it works without internet.
+   - **Save point (GPX)** (laptop) saves the position as a small GPX file for Google Earth, QGIS or another map program.
+   - The tag cards in the list show the position too, and the Feed says **"new position"** when a tag's position moves more than 15 m.
 3. If not, follow the signal: walk 20-50 steps in one direction, then **stop and wait for the next beacon** (up to 2 minutes).
    - **Warmer:** keep going that way.
    - **Colder:** go back and try a direction at right angles.
