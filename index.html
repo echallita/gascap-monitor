@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12201a">
+<title>GasCap Monitor</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f6f2;--panel:#ffffff;--panel2:#eef2ec;--line:#d3dcd2;--ink:#14211b;--mute:#56685e;--accent:#b86e00;--accentInk:#ffffff;--ok:#1d7a4f;--warn:#a35f00;--bad:#c0392b;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--heat:184,110,0}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0f1a15;--panel:#16251e;--panel2:#1c3027;--line:#2c4639;--ink:#eef2ea;--mute:#a9bdb2;--accent:#e9a23b;--accentInk:#1a1306;--ok:#4fb286;--warn:#e9a23b;--bad:#e5675b;--heat:233,162,59}}
+:root[data-theme="dark"]{--bg:#0f1a15;--panel:#16251e;--panel2:#1c3027;--line:#2c4639;--ink:#eef2ea;--mute:#a9bdb2;--accent:#e9a23b;--accentInk:#1a1306;--ok:#4fb286;--warn:#e9a23b;--bad:#e5675b;--heat:233,162,59}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px calc(10px) 16px;padding-top:calc(10px + env(safe-area-inset-top))}
+.hrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+h1{font-size:18px;margin:0 6px 0 0}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.pill.ok{border-color:var(--ok);color:var(--ok)}.pill.warn{border-color:var(--warn);color:var(--warn)}.pill.bad{border-color:var(--bad);color:var(--bad)}
+main{padding:12px 16px 96px;max-width:860px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:16px;margin:0 0 8px}
+button.b{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 15px;font-size:15px;min-height:44px;cursor:pointer}
+button.b.primary{background:var(--accent);color:var(--accentInk);border-color:var(--accent);font-weight:600}
+button.b.danger{color:var(--bad);border-color:var(--bad)}
+button.b:disabled{opacity:.45}
+select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px;min-height:44px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mute{color:var(--mute)}.mono{font-family:var(--mono);font-size:13px}.small{font-size:13px}
+.note{border-left:3px solid var(--accent);padding:8px 12px;background:var(--panel2);border-radius:8px;margin:8px 0;font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border:0;color:var(--mute);font-size:14px;padding:12px 4px;min-height:56px}
+nav button.on{color:var(--accent);font-weight:700}
+.tab{display:none}.tab.on{display:block}
+.tags{display:grid;gap:10px}
+.tag{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;cursor:pointer}
+.tag .id{font-size:22px;font-weight:700;font-family:var(--mono)}
+.tag .rssi{font-size:30px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.tag .sub{grid-column:1/-1;color:var(--mute);font-size:14px}
+.meter{grid-column:1/-1;height:10px;background:var(--panel2);border-radius:6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--accent);width:0}
+.fresh{color:var(--ok)}.stale{color:var(--mute)}
+.feed{font-family:var(--mono);font-size:13px;max-height:60vh;overflow:auto;background:var(--panel2);border-radius:10px;padding:8px}
+.feed div{padding:4px 0;border-bottom:1px solid var(--line);word-break:break-all}
+.feed .tagline{color:var(--ok)}.feed .act{color:var(--warn)}.feed .err{color:var(--bad)}
+.grid{overflow-x:auto}
+.grid table{border-collapse:collapse;font-size:12.5px;width:100%}
+.grid th,.grid td{border:1px solid var(--line);padding:5px 4px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.grid th{color:var(--mute);font-weight:600;background:var(--panel2)}
+.grid th.ch{text-align:left}
+.grid td{min-width:44px;cursor:pointer}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.kv div{background:var(--panel2);border-radius:10px;padding:7px 10px}
+.kv b{display:block;font-size:12px;color:var(--mute);font-weight:600}
+#find{position:fixed;inset:0;z-index:10;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+#find.on{display:flex}
+#find .big{font-size:84px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+#find .trend{font-size:28px;margin:8px 0}
+#find .meter{width:100%;max-width:520px;height:22px;border-radius:11px;margin:16px 0}
+#spark{width:100%;max-width:520px;height:90px}
+@media (max-width:420px){main{padding:10px 10px 96px}.tag .rssi{font-size:26px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <h1>GasCap Monitor</h1>
+    <span id="conn" class="pill">not connected</span>
+    <span id="gcInfo" class="pill" hidden></span>
+    <span id="gpsInfo" class="pill">phone GPS off</span>
+    <span id="modeInfo" class="pill" hidden></span>
+  </div>
+</header>
+
+<main>
+  <section class="tab on" id="t-tags">
+    <div class="card" id="connectCard">
+      <div class="row">
+        <button class="b primary" id="connect">Connect GasCap (USB)</button>
+        <button class="b primary" id="connectBle" hidden>Connect (Bluetooth)</button>
+        <button class="b" id="disconnect" hidden>Disconnect</button>
+      </div>
+      <div class="note" id="support"></div>
+    </div>
+    <div class="card" id="wakeCard">
+      <div class="row">
+        <label class="mute small">Wake a tag <input id="wakeId" maxlength="4" placeholder="650D" autocapitalize="characters" autocomplete="off" style="width:6.5em;font:inherit;font-family:var(--mono);padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)"></label>
+        <button class="b" id="wakeBtn" disabled>Wake</button>
+        <button class="b" id="dlBtn" disabled>Download</button>
+      </div>
+      <div class="mute small" id="wakeInfo">The tag then beacons every 3 s for 10 min instead of once a minute, for finding it by signal. Costs the tag about 2 mAh; one wake a minute.</div>
+      <div class="mute small" id="dlInfo" style="margin-top:6px"></div>
+    </div>
+    <div class="tags" id="tagList"></div>
+    <div class="card mute" id="tagEmpty">No tags heard yet. Tags beacon about once a minute at rest; stand still for a minute where you expect one.</div>
+  </section>
+
+  <section class="tab" id="t-survey">
+    <div class="card">
+      <h2>Survey: other LoRa signals around you</h2>
+      <div class="row">
+        <button class="b primary" id="scanOn" disabled>Start scan</button>
+        <button class="b" id="scanOff" disabled>Stop scan</button>
+        <label class="mute small">Tags' channel between sweeps
+          <select id="dwell"><option value="0">0 s</option><option value="2">2 s</option><option value="4" selected>4 s</option><option value="10">10 s</option><option value="30">30 s</option></select></label>
+      </div>
+      <p class="mute small" id="sweepInfo">Needs GasCap_HikeLogger 1.1 or later.</p>
+      <div class="note small">The GasCap hops through the band's channels and radio settings and checks each for LoRa activity. It decodes a packet when its settings and network type match; otherwise it shows activity only. Short packets (LoRaWAN at SF7) are often missed; frequent or long ones are found. While it scans, tags on the tags' channel are heard less reliably.</div>
+    </div>
+    <div class="card"><h2>Channels × radio settings</h2>
+      <div class="grid"><table id="grid"></table></div>
+      <p class="mute small">Each cell: <b>P</b> packets decoded · <b>A</b> activity seen without a packet. Tap a cell for what it probably is.</p>
+      <p class="small" id="cellInfo"></p>
+    </div>
+  </section>
+
+  <section class="tab" id="t-feed">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">Everything heard</h2><span class="mute small" id="feedCount"></span></div>
+      <div class="feed" id="feed"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t-more">
+    <div class="card">
+      <h2>Receiver</h2>
+      <div class="kv" id="gcKv"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="b" id="status" disabled>Refresh</button>
+        <label class="mute small">Band <select id="band" disabled><option value="868">868 (Nigeria)</option><option value="916">916 (US tests)</option></select></label>
+        <button class="b" id="dumpCsv" disabled>Download GasCap's log (CSV)</button>
+      </div>
+      <p class="mute small" id="dumpInfo"></p>
+    </div>
+    <div class="card">
+      <h2>Downloaded tag data (on this phone)</h2>
+      <div class="kv" id="tagDataKv"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="b" id="saveTagCsv">Save tag data CSV</button>
+        <button class="b danger" id="clearTagData">Clear</button>
+      </div>
+      <p class="mute small">The tags' own records (position, pressure, battery, time), downloaded by the GasCap (GasCap_HikeLogger 2.0). The GasCap keeps a copy in its own log too. These are animal positions: keep the files off public places.</p>
+    </div>
+    <div class="card">
+      <h2>This walk (on this phone)</h2>
+      <div class="kv" id="sessKv"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="b" id="saveCsv">Save CSV</button>
+        <button class="b" id="saveGpx">Save GPX</button>
+        <button class="b danger" id="clearSess">Clear</button>
+      </div>
+      <p class="mute small">Kept in this browser until you clear it. Positions show where tags were heard: keep the files off public places.</p>
+    </div>
+    <div class="card">
+      <h2>Alerts and screen</h2>
+      <div class="row">
+        <label><input type="checkbox" id="optSound" checked> sound</label>
+        <label><input type="checkbox" id="optVibe" checked> vibrate</label>
+        <label><input type="checkbox" id="optWake" checked> keep screen on</label>
+        <label><input type="checkbox" id="optGps" checked> phone GPS</label>
+        <select id="theme"><option value="">theme: system</option><option value="light">light (sunlight)</option><option value="dark">dark</option></select>
+      </div>
+    </div>
+    <div class="card small mute">
+      <b>Android:</b> Chrome, a USB-C OTG cable (or adapter) to the GasCap, then Connect GasCap (USB) and allow the USB device. Add this page to the home screen; it then works offline.<br>
+      <b>iPhone:</b> not supported: iOS gives web pages no USB serial access, and the GasCap has no Bluetooth.<br>
+      <b>Laptop:</b> Chrome or Edge works too.
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button class="on" data-tab="tags">Tags</button>
+  <button data-tab="survey">Survey</button>
+  <button data-tab="feed">Feed</button>
+  <button data-tab="more">More</button>
+</nav>
+
+<div id="find" role="dialog" aria-label="Find a tag">
+  <div class="mute">finding tag</div>
+  <div style="font-size:30px;font-weight:700;font-family:var(--mono)" id="fId"></div>
+  <div class="big" id="fRssi">–</div>
+  <div class="mute" id="fUnit">dBm</div>
+  <div class="trend" id="fTrend"></div>
+  <div class="meter"><i id="fMeter"></i></div>
+  <svg id="spark" viewBox="0 0 300 90" preserveAspectRatio="none"></svg>
+  <div class="mute" id="fAgo"></div>
+  <div id="fFix" style="margin-top:8px"></div>
+  <button class="b primary" id="fWake" style="margin-top:16px">Wake: beacons every 3 s</button>
+  <div class="mute small" id="fWakeInfo" style="margin-top:6px;max-width:520px"></div>
+  <div class="row" style="margin-top:12px;justify-content:center">
+    <button class="b" id="fDl">Download its data</button>
+    <button class="b danger" id="fDlStop" hidden>Stop</button>
+  </div>
+  <div class="mute small" id="fDlInfo" style="margin-top:6px;max-width:520px"></div>
+  <button class="b" id="fClose" style="margin-top:16px">Close</button>
+</div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const hex2 = (n) => n.toString(16).toUpperCase().padStart(2, "0");
+const fromHex = (h) => { const a = new Uint8Array((h || "").length >> 1); for (let i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return a; };
+function crc16(bytes, crc = 0xFFFF) { for (const b of bytes) { crc ^= b << 8; for (let i = 0; i < 8; i++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF; } return crc; }
+function el(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+function download(name, text, type = "text/plain") { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); }
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+const ago = (ms) => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? s + " s ago" : s < 3600 ? Math.floor(s / 60) + " min ago" : Math.floor(s / 3600) + " h ago"; };
+
+/* ---------- scan plan (copy of HikeLog.h; tests check they match) ---------- */
+const SCAN_FREQ = { 868: [869525000, 866500000, 868100000, 868300000, 868500000, 867100000, 867300000, 867500000, 867700000, 867900000], 916: [916000000, 903900000, 904100000, 904300000, 904500000, 904700000, 904900000, 905100000, 905300000, 906875000, 923300000] };
+const SCAN_CFGS = [[7, 125], [8, 125], [9, 125], [10, 125], [11, 125], [12, 125], [11, 250], [7, 500]];
+function hint(freq, sf, bw) {
+  const f = freq / 1e6;
+  if ((freq === 869525000 || freq === 916000000) && sf === 10 && bw === 125) return "Pangotag / GasCap beacons and drone commands (this project)";
+  if (freq === 866500000) return "drone upload channel (this project)";
+  if ((freq === 869525000 || freq === 906875000) && sf === 11 && bw === 250) return "Meshtastic LongFast (likely)";
+  if (freq === 869525000 && bw === 125) return "LoRaWAN downlink, RX2 (likely)";
+  if (f >= 867 && f < 869 && bw === 125) return "LoRaWAN uplinks (likely: sensors, gateways nearby)";
+  if (f >= 902 && f < 915 && bw === 125) return "LoRaWAN US915 uplinks (likely)";
+  if (freq === 923300000) return "LoRaWAN US915 downlink (likely)";
+  return "unknown LoRa use";
+}
+
+/* ---------- packet decoding ---------- */
+function decodeBeacon(u8) {
+  if (u8.length !== 24 || u8[0] !== 0xA7) return null;
+  const v = new DataView(u8.buffer, u8.byteOffset, 24);
+  const lat = v.getInt32(4, true) / 1e7, lon = v.getInt32(8, true) / 1e7;
+  return { id: hex2(u8[1]) + hex2(u8[2]), seq: u8[3], lat, lon, fix: !(lat === 0 && lon === 0), altM: v.getInt16(12, true) / 10,
+           hPa: v.getUint16(14, true) * 2 / 100, tempC: v.getInt16(16, true) / 100, vbat: v.getUint16(20, true) / 100,
+           crcOk: crc16(u8.subarray(0, 22)) === v.getUint16(22, true) };
+}
+function asText(u8) { if (!u8.length) return null; for (const b of u8) if (b < 32 || b > 126) return null; return String.fromCharCode(...u8); }
+function describe(u8) {
+  const b = decodeBeacon(u8);
+  if (b) return { kind: "tag", beacon: b, text: "tag " + b.id + " #" + b.seq + (b.crcOk ? "" : " CRC BAD") + " · " + b.vbat.toFixed(2) + " V" + (b.fix ? " · tag fix " + b.lat.toFixed(5) + ", " + b.lon.toFixed(5) : " · tag has no fix") };
+  const t = asText(u8);
+  if (t) return { kind: "text", text: '"' + t + '"' + (/^(WAKE|UPLOAD|PING|HERE|ST|STATUS|ACK|FAST|END|RESEND)\b/.test(t) ? " (project command)" : "") };
+  if (u8.length >= 12 && (u8[0] === 0x40 || u8[0] === 0x80)) {
+    const dev = hex2(u8[4]) + hex2(u8[3]) + hex2(u8[2]) + hex2(u8[1]), fcnt = u8[6] | (u8[7] << 8);
+    return { kind: "lorawan", text: "LoRaWAN " + (u8[0] === 0x80 ? "confirmed " : "") + "uplink · DevAddr " + dev + " · FCnt " + fcnt };
+  }
+  if (u8.length >= 12 && (u8[0] === 0x60 || u8[0] === 0xA0)) return { kind: "lorawan", text: "LoRaWAN downlink · DevAddr " + hex2(u8[4]) + hex2(u8[3]) + hex2(u8[2]) + hex2(u8[1]) };
+  return { kind: "other", text: u8.length + "-byte packet" };
+}
+
+/* ---------- state ---------- */
+const KEY = "gascapMonitorSession.v1";
+let sess = { started: Date.now(), events: [] };
+try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.events)) sess = s; } catch (e) {}
+let saveTimer = null;
+function saveSoon() { if (window.__demo || saveTimer) return; saveTimer = setTimeout(() => { saveTimer = null; try { if (sess.events.length > 20000) sess.events = sess.events.slice(-20000); localStorage.setItem(KEY, JSON.stringify(sess)); } catch (e) {} }, 4000); }
+const tags = new Map();          // id -> {id, n, last, best, hist:[{t,rssi}], fix, vbat}
+const grid = new Map();          // "f|sf|bw" -> {p, a}
+let gc = {}, gcGnss = {}, phone = null, findId = null;
+let sweeps = { n: 0, ms: 0, hits: 0 };
+function rebuildFromSession() {
+  tags.clear(); grid.clear();
+  for (const e of sess.events) applyEvent(e, false);
+}
+
+/* ---------- options ---------- */
+const OPT = { sound: "optSound", vibe: "optVibe", wake: "optWake", gps: "optGps" };
+function opt(k) { return $("#" + OPT[k]).checked; }
+try { const o = JSON.parse(localStorage.getItem("gascapMonitorOpts") || "{}"); for (const k in OPT) if (k in o) $("#" + OPT[k]).checked = o[k]; if (o.theme) { $("#theme").value = o.theme; document.documentElement.dataset.theme = o.theme; } } catch (e) {}
+function saveOpts() { const o = { theme: $("#theme").value }; for (const k in OPT) o[k] = opt(k); try { localStorage.setItem("gascapMonitorOpts", JSON.stringify(o)); } catch (e) {} }
+for (const k in OPT) $("#" + OPT[k]).onchange = () => { saveOpts(); if (k === "gps") gpsStart(); if (k === "wake") wakeLock(); };
+$("#theme").onchange = () => { const v = $("#theme").value; if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; saveOpts(); };
+
+/* ---------- tabs ---------- */
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => {
+  for (const x of document.querySelectorAll("nav button")) x.classList.toggle("on", x === b);
+  for (const t of document.querySelectorAll(".tab")) t.classList.toggle("on", t.id === "t-" + b.dataset.tab);
+  window.scrollTo(0, 0);
+};
+
+/* ---------- phone GPS, wake lock, sound ---------- */
+let gpsWatch = null;
+function gpsStart() {
+  if (gpsWatch !== null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
+  if (!opt("gps") || !("geolocation" in navigator)) { phone = null; $("#gpsInfo").textContent = "phone GPS off"; $("#gpsInfo").className = "pill"; return; }
+  gpsWatch = navigator.geolocation.watchPosition((p) => {
+    phone = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
+    $("#gpsInfo").textContent = "phone GPS ±" + Math.round(phone.acc) + " m"; $("#gpsInfo").className = "pill " + (phone.acc < 30 ? "ok" : "warn");
+  }, (e) => { $("#gpsInfo").textContent = "phone GPS: " + e.message; $("#gpsInfo").className = "pill bad"; }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+}
+let wl = null;
+async function wakeLock() {
+  try { if (opt("wake") && link && document.visibilityState === "visible" && "wakeLock" in navigator) { if (!wl) wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); } else if (wl) { await wl.release(); wl = null; } } catch (e) {}
+}
+document.addEventListener("visibilitychange", wakeLock);
+let audio = null;
+function beep(rssi) {
+  if (!opt("sound")) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 400 + Math.max(0, Math.min(1, (rssi + 130) / 90)) * 1200;
+    g.gain.setValueAtTime(0.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.25);
+    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.26);
+  } catch (e) {}
+}
+function vibe() { if (opt("vibe") && navigator.vibrate) navigator.vibrate([90, 60, 90]); }
+
+/* ---------- links: USB (Web Serial, WebUSB) and Bluetooth (Web Bluetooth) ---------- */
+class SerialLink {
+  constructor(onBytes, onState) { this.onBytes = onBytes; this.onState = onState; this.port = null; this.reader = null; }
+  async open() {
+    this.port = await navigator.serial.requestPort({});
+    await this.port.open({ baudRate: 115200, bufferSize: 1 << 20 });
+    try { await this.port.setSignals({ dataTerminalReady: true, requestToSend: true }); } catch (e) {}
+    this.onState("connected"); this._loop();
+  }
+  async _loop() {
+    try { while (this.port && this.port.readable) { this.reader = this.port.readable.getReader();
+      try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; if (value) this.onBytes(value); } } finally { this.reader.releaseLock(); this.reader = null; } } }
+    catch (e) { this.onState("lost: " + e.message); }
+  }
+  async writeLine(t) { const w = this.port.writable.getWriter(); try { await w.write(new TextEncoder().encode(t + "\n")); } finally { w.releaseLock(); } }
+  async close() { const p = this.port; this.port = null; try { if (this.reader) await this.reader.cancel(); } catch (e) {} try { if (p) await p.close(); } catch (e) {} this.onState("not connected"); }
+}
+// USB CDC-ACM over WebUSB, for Chrome on Android where Web Serial is missing.
+class UsbCdcLink {
+  constructor(onBytes, onState) { this.onBytes = onBytes; this.onState = onState; this.dev = null; this.reading = false; }
+  async open() {
+    // 0x1209 GasCap (TleraCorp), 0x0483 ST, 0x239A the RAK4631 receiver (Adafruit nRF52 core)
+    this.dev = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x1209 }, { vendorId: 0x0483 }, { vendorId: 0x239A }] });
+    await this.dev.open();
+    if (this.dev.configuration === null) await this.dev.selectConfiguration(1);
+    let ctrl = null, data = null;
+    for (const itf of this.dev.configuration.interfaces) {
+      const alt = itf.alternates[0];
+      if (alt.interfaceClass === 0x02 && ctrl === null) ctrl = itf.interfaceNumber;
+      if (alt.interfaceClass === 0x0A && data === null) {
+        data = itf.interfaceNumber;
+        for (const ep of alt.endpoints) { if (ep.type === "bulk" && ep.direction === "in") this.epIn = ep.endpointNumber; if (ep.type === "bulk" && ep.direction === "out") this.epOut = ep.endpointNumber; }
+      }
+    }
+    if (data === null || this.epIn === undefined || this.epOut === undefined) throw new Error("no USB serial interface on this device");
+    if (ctrl !== null) { try { await this.dev.claimInterface(ctrl); } catch (e) {} }
+    await this.dev.claimInterface(data);
+    const idx = ctrl !== null ? ctrl : data;
+    const lineCoding = new Uint8Array([0x00, 0xC2, 0x01, 0x00, 0, 0, 8]);   // 115200 8N1
+    try { await this.dev.controlTransferOut({ requestType: "class", recipient: "interface", request: 0x20, value: 0, index: idx }, lineCoding); } catch (e) {}
+    try { await this.dev.controlTransferOut({ requestType: "class", recipient: "interface", request: 0x22, value: 0x03, index: idx }); } catch (e) {}  // DTR + RTS
+    this.reading = true; this.onState("connected"); this._loop();
+  }
+  async _loop() {
+    while (this.reading) {
+      try { const r = await this.dev.transferIn(this.epIn, 512); if (r.data && r.data.byteLength) this.onBytes(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength)); }
+      catch (e) { if (this.reading) { this.reading = false; this.onState("lost: " + e.message); } }
+    }
+  }
+  async writeLine(t) { await this.dev.transferOut(this.epOut, new TextEncoder().encode(t + "\n")); }
+  async close() { this.reading = false; try { await this.dev.close(); } catch (e) {} this.onState("not connected"); }
+}
+// Nordic UART Service over Web Bluetooth: the RAK4631 receiver (gascap/ble_receiver), which
+// sends the GasCap's text lines as notifications and takes commands as writes.
+// Chrome on Android and laptops; on iPhone only in the Bluefy browser (Safari has no Web Bluetooth).
+const NUS = "6e400001-b5a3-f393-e0a9-e50e24dcca9e", NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e", NUS_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+class BleLink {
+  constructor(onBytes, onState) {
+    this.onBytes = onBytes; this.onState = onState; this.dev = null; this.rx = null; this.tx = null;
+    this.closed = false; this.reconnecting = false; this.tries = 0; this.q = Promise.resolve();
+    this._onValue = (e) => { const v = e.target.value; this.onBytes(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); };
+    this._onDisc = () => { this._lost(); };
+  }
+  async open() {
+    this.dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "GasCapRX" }, { services: [NUS] }], optionalServices: [NUS] });
+    this.dev.addEventListener("gattserverdisconnected", this._onDisc);
+    try { await this._connect(); }
+    catch (e) { this.closed = true; try { this.dev.gatt.disconnect(); } catch (x) {} throw e; }
+    this.onState("connected");
+  }
+  async _connect() {
+    const server = await this.dev.gatt.connect();
+    const svc = await server.getPrimaryService(NUS);
+    this.rx = await svc.getCharacteristic(NUS_RX);
+    if (this.tx) this.tx.removeEventListener("characteristicvaluechanged", this._onValue);
+    this.tx = await svc.getCharacteristic(NUS_TX);
+    this.tx.addEventListener("characteristicvaluechanged", this._onValue);
+    await this.tx.startNotifications();
+  }
+  // Out of range or the receiver switched off: keep trying (the device stays chosen) until Disconnect.
+  async _lost() {
+    if (this.closed || this.reconnecting) return;
+    this.reconnecting = true; this.tries = 0;
+    while (!this.closed) {
+      this.tries++;
+      this.onState("reconnecting (Bluetooth, try " + this.tries + ")");
+      await new Promise((r) => setTimeout(r, Math.min(10000, 1000 * this.tries)));
+      if (this.closed) break;
+      try {
+        await this._connect();
+        this.reconnecting = false; this.onState("connected");
+        setTimeout(() => this.writeLine("STATUS").catch(() => {}), 400);
+        return;
+      } catch (e) {}
+    }
+    this.reconnecting = false;
+  }
+  // Commands go out one at a time (GATT allows one operation in flight), in 20-byte writes (fits any MTU).
+  writeLine(t) {
+    const b = new TextEncoder().encode(t + "\n");
+    this.q = this.q.catch(() => {}).then(async () => {
+      if (!this.rx || !this.dev.gatt.connected) throw new Error("Bluetooth not connected");
+      for (let i = 0; i < b.length; i += 20) {
+        const c = b.slice(i, i + 20);
+        if (this.rx.writeValueWithResponse) await this.rx.writeValueWithResponse(c); else await this.rx.writeValue(c);
+      }
+    });
+    return this.q;
+  }
+  async close() { this.closed = true; try { if (this.dev && this.dev.gatt.connected) this.dev.gatt.disconnect(); } catch (e) {} this.onState("not connected"); }
+}
+
+let link = null, text = "";
+const dec = new TextDecoder();
+function onBytes(b) { text += dec.decode(b, { stream: true }); let k; while ((k = text.indexOf("\n")) >= 0) { const l = text.slice(0, k).replace(/\r$/, ""); text = text.slice(k + 1); if (l) onLine(l); } }
+// The Bluetooth receiver is parked (owner decision 2026-11-28: Android + GasCap over USB), so its
+// button shows only when the page is opened with ?ble (e.g. index.html?ble).
+const SUP = { usb: "serial" in navigator || "usb" in navigator, ble: "bluetooth" in navigator && new URLSearchParams(location.search).has("ble") };
+// Android: WebUSB, even where Chrome has Web Serial. Chrome's Web Serial on Android (2026, Android 17)
+// lists only serial ports the phone itself exposes, which on most phones is none, so a GasCap on
+// an OTG cable would never appear in its list. Laptops: Web Serial (the OS driver holds the port).
+const ANDROID = /Android/i.test(navigator.userAgent);
+const USE_SERIAL = "serial" in navigator && !(ANDROID && "usb" in navigator);
+const noLog = () => /^NONE/.test(gc.log || "");           // the Bluetooth receiver keeps no log
+function onState(s) {
+  const c = s === "connected", r = s.startsWith("reconnecting"), busy = c || r;
+  $("#conn").textContent = s; $("#conn").className = "pill " + (c ? "ok" : r ? "warn" : s.startsWith("lost") ? "bad" : "");
+  $("#connect").hidden = busy || (!SUP.usb && SUP.ble); $("#connectBle").hidden = busy || !SUP.ble;
+  $("#disconnect").hidden = !busy; $("#support").hidden = busy;
+  for (const id of ["#scanOn", "#scanOff", "#status", "#band", "#dumpCsv"]) $(id).disabled = !c;
+  if (c && noLog()) $("#dumpCsv").disabled = true;
+  if (!c) fwVersion = "";
+  renderWake();
+  if (!c) text = "";                                        // drop a line cut by the link
+  if (!busy) { link = null; $("#gcInfo").hidden = true; $("#modeInfo").hidden = true; }
+  wakeLock();
+}
+async function send(cmd) { if (link) await link.writeLine(cmd); }
+(function support() {
+  const u = "usb" in navigator, ios = /iPhone|iPad|iPod/.test(navigator.userAgent), t = [];
+  if (USE_SERIAL) t.push("USB serial ready (Web Serial).");
+  else if (u) t.push("USB ready: plug the GasCap in with an OTG cable, then Connect and pick \"Cricket\".");
+  if (SUP.ble) t.push("Bluetooth ready: switch the RAK4631 receiver on, then Connect (Bluetooth).");
+  if (!t.length) t.push(ios ? "An iPhone cannot reach the GasCap (iOS has no USB serial for web pages). Use an Android phone with Chrome and a USB OTG cable. Saved walks still show here."
+                            : "This browser has no USB access: use Chrome on Android, or Chrome/Edge on a laptop.");
+  $("#support").textContent = t.join(" ");
+  if (!SUP.usb) $("#connect").disabled = true;
+  $("#connect").hidden = !SUP.usb && SUP.ble; $("#connectBle").hidden = !SUP.ble;
+})();
+async function connectWith(make) {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  try {
+    link = make();
+    await link.open();
+    setTimeout(() => send("STATUS").catch(() => {}), 400);
+  } catch (e) { link = null; $("#conn").textContent = "connect: " + e.message; $("#conn").className = "pill bad"; }
+}
+$("#connect").onclick = () => connectWith(() => USE_SERIAL ? new SerialLink(onBytes, onState) : new UsbCdcLink(onBytes, onState));
+$("#connectBle").onclick = () => connectWith(() => new BleLink(onBytes, onState));
+$("#disconnect").onclick = () => link && link.close();
+if ("usb" in navigator) navigator.usb.addEventListener("disconnect", () => { if (link instanceof UsbCdcLink) { link.reading = false; onState("not connected"); } });
+setInterval(() => { if (link) send("STATUS").catch(() => {}); }, 30000);
+
+/* ---------- lines from the GasCap ---------- */
+const kvPairs = (f) => { const o = {}; for (let i = 0; i + 1 < f.length; i += 2) o[f[i]] = f[i + 1]; return o; };
+let dumpState = null;
+function onLine(l) {
+  if (dumpState && (l.startsWith("R,") || l.startsWith("DUMP,"))) { dumpLine(l); return; }
+  const ready = /READY,GasCap_HikeLogger,(\d+)\.(\d+)/.exec(l);
+  if (ready) { fwVersion = ready[1] + "." + ready[2]; renderWake(); }
+  if (l.startsWith("TX,")) { wakeResult(l); return; }
+  if (/^(UP|UPSTART|UPSTAT|UPDONE|UPFAIL|D),/.test(l)) { dlLine(l); return; }
+  if (l.startsWith("#")) return;                 // the GasCap's human-readable trace
+  if (l.startsWith("ERR") && wake.sending) { wake.sending = false; wakeMsg(l.replace(/^ERR,/, ""), "err"); }
+  if (l.startsWith("ERR") && dl.running && Date.now() - dl.started < 3000) { dl.running = false; dlMsg(l.replace(/^ERR,/, ""), "err"); }
+  if (l.startsWith("STATUS,")) {
+    const f = l.split(","), li = f.indexOf("log");
+    gc = kvPairs(f.slice(1, li > 0 ? li : f.length)); gc.log = li > 0 ? f.slice(li + 1).join(",") : "?";
+    $("#gcInfo").hidden = false;
+    $("#gcInfo").textContent = (gc.dev ? gc.dev + " " : "GasCap ") + (gc.id || "?") + (gc.vbat && gc.vbat !== "-" ? " · " + gc.vbat + " V" : "");
+    $("#gcInfo").className = "pill " + (gc.radio === "FAIL" ? "bad" : gc.log === "OK" || noLog() ? "ok" : "warn");
+    if (noLog()) $("#dumpCsv").disabled = true;
+    $("#modeInfo").hidden = !gc.mode; $("#modeInfo").textContent = gc.mode === "SCAN" ? "scanning" : "listening " + (gc.band || "");
+    $("#modeInfo").className = "pill " + (gc.mode === "SCAN" ? "warn" : "ok");
+    if (gc.band) $("#band").value = gc.band;
+    $("#sweepInfo").textContent = gc.mode ? (gc.mode === "SCAN" ? "Scanning: sweep " + sweeps.n + (sweeps.ms ? " (" + (sweeps.ms / 1000).toFixed(1) + " s each)" : "") : "Not scanning.") : "This GasCap firmware has no scan mode (needs GasCap_HikeLogger 1.1).";
+    // A download still running on the GasCap (e.g. after the page was reloaded): dl,<phase>:<id>
+    if (gc.dl && gc.dl !== "idle" && !dl.running) { Object.assign(dl, { running: true, id: (gc.dl.split(":")[1] || ""), heard: Date.now(), started: 0 }); dlMsg("A download of " + dl.id + " is running on the GasCap…"); }
+    if (gc.dl === "idle" && dl.running && Date.now() - dl.started > 5000) { dl.running = false; dlMsg("The GasCap is not downloading any more."); }
+    renderMore(); renderGrid(); renderWake(); renderDl();
+  } else if (l.startsWith("GNSS,")) { gcGnss = kvPairs(l.split(",").slice(1)); renderMore(); }
+  else if (l.startsWith("HEARD,")) {
+    const f = l.split(",");
+    const e = { k: "h", t: Date.now(), rssi: +f[3], snr: +f[4], len: +f[5], hex: f[7] || "",
+                gl: f[8] !== "-" ? +f[8] / 1e7 : null, go: f[9] !== "-" ? +f[9] / 1e7 : null,
+                fq: f[11] ? +f[11] : (gc.band === "916" ? 916000000 : 869525000), bw: f[12] ? +f[12] : 125, sf: f[13] ? +f[13] : 10, sy: f[14] || "PUB", rec: f[1] };
+    if (phone && Date.now() - phone.t < 30000) { e.pl = phone.lat; e.po = phone.lon; e.pa = Math.round(phone.acc); }
+    sess.events.push(e); saveSoon(); applyEvent(e, true);
+  } else if (l.startsWith("ACT,")) {
+    const f = l.split(",");
+    const e = { k: "a", t: Date.now(), fq: +f[4], bw: +f[5], sf: +f[6], sy: f[7] };
+    if (phone && Date.now() - phone.t < 30000) { e.pl = phone.lat; e.po = phone.lon; e.pa = Math.round(phone.acc); }
+    sess.events.push(e); saveSoon(); applyEvent(e, true);
+  } else if (l.startsWith("SWEEP,")) {
+    const f = l.split(","); sweeps = { n: +f[1], ms: +f[2], hits: +f[3] };
+    $("#sweepInfo").textContent = "Scanning: sweep " + sweeps.n + " took " + (sweeps.ms / 1000).toFixed(1) + " s, " + sweeps.hits + " hits.";
+  } else if (l.startsWith("ERR")) feedLine(l, "err");
+}
+
+function applyEvent(e, live) {
+  const key = e.fq + "|" + e.sf + "|" + e.bw;
+  const g = grid.get(key) || { p: 0, a: 0 }; if (e.k === "h") g.p++; else g.a++; grid.set(key, g);
+  if (e.k === "a") { if (live) { feedLine(new Date(e.t).toLocaleTimeString() + "  activity  " + (e.fq / 1e6).toFixed(3) + " MHz SF" + e.sf + "/" + e.bw + " · " + hint(e.fq, e.sf, e.bw), "act"); renderGrid(); } return; }
+  const u8 = fromHex(e.hex), d = describe(u8);
+  if (d.beacon && d.beacon.crcOk) {
+    const b = d.beacon; let t = tags.get(b.id);
+    if (!t) { t = { id: b.id, n: 0, hist: [], best: null }; tags.set(b.id, t); }
+    t.n++; t.last = e; t.vbat = b.vbat; t.hist.push({ t: e.t, rssi: e.rssi }); if (t.hist.length > 60) t.hist.shift();
+    if (!t.best || e.rssi > t.best.rssi) t.best = e;
+    if (b.fix) t.fix = { lat: b.lat, lon: b.lon, t: e.t };
+    if (live) { beep(e.rssi); vibe(); }
+  }
+  if (live) {
+    const noise = (d.kind === "other" || d.kind === "lorawan") && e.snr <= -18 ? " (likely noise: below the decode limit, no CRC of its own)" : "";
+    feedLine(new Date(e.t).toLocaleTimeString() + "  " + e.rssi + " dBm SNR " + e.snr + "  " + d.text + noise + ((e.fq !== 869525000 && e.fq !== 916000000) || e.sf !== 10 || e.bw !== 125 ? "  @ " + (e.fq / 1e6).toFixed(3) + " SF" + e.sf + "/" + e.bw + " " + e.sy : ""), d.beacon ? "tagline" : "");
+    renderTags(); renderGrid(); renderFind(); renderMore();
+  }
+}
+
+/* ---------- views ---------- */
+function feedLine(s, cls) { const f = $("#feed"); const d = el("div", s, cls); f.prepend(d); while (f.childNodes.length > 400) f.removeChild(f.lastChild); $("#feedCount").textContent = sess.events.length + " events this walk"; }
+function meterPct(rssi) { return Math.max(0, Math.min(100, (rssi + 130) / 90 * 100)); }
+function trendOf(t) {
+  if (t.hist.length < 2) return "";
+  const last = t.hist[t.hist.length - 1].rssi, prev = t.hist.slice(-4, -1).reduce((s, x) => s + x.rssi, 0) / Math.min(3, t.hist.length - 1);
+  return last > prev + 2 ? "▲ warmer" : last < prev - 2 ? "▼ colder" : "▶ same";
+}
+function distBearing(a, b) {
+  const k = Math.PI / 180, dLat = (b.lat - a.lat) * k, dLon = (b.lon - a.lon) * k * Math.cos((a.lat + b.lat) / 2 * k);
+  const d = Math.sqrt(dLat * dLat + dLon * dLon) * 6371000, br = (Math.atan2(dLon, dLat) / k + 360) % 360;
+  return { d, br, card: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(br / 45) % 8] };
+}
+function renderTags() {
+  const list = $("#tagList"); list.innerHTML = "";
+  const all = [...tags.values()].sort((a, b) => b.last.t - a.last.t);
+  $("#tagEmpty").hidden = all.length > 0;
+  for (const t of all) {
+    const c = el("div", null, "tag"); c.onclick = () => { findId = t.id; renderFind(); };
+    c.appendChild(el("div", t.id, "id"));
+    c.appendChild(el("div", t.last.rssi + " dBm", "rssi"));
+    const m = el("div", null, "meter"), i = el("i"); i.style.width = meterPct(t.last.rssi) + "%"; m.appendChild(i); c.appendChild(m);
+    const fresh = Date.now() - t.last.t < 120000;
+    let sub = (fresh ? "● " : "○ ") + "heard " + ago(t.last.t) + " · " + trendOf(t) + " · SNR " + t.last.snr + " · " + t.n + " beacons · tag " + t.vbat.toFixed(2) + " V";
+    if (t.fix) { sub += " · tag fix"; if (phone) { const db = distBearing(phone, t.fix); sub += " " + Math.round(db.d) + " m " + db.card; } }
+    else sub += " · no tag fix";
+    sub += " · best " + t.best.rssi + " dBm";
+    if (wokeLeft(t.id)) sub += " · AWAKE (beacons every 3 s)";
+    const nd = tagRecCount(t.id); if (nd) sub += " · " + nd + " records downloaded";
+    c.appendChild(el("div", sub, "sub " + (fresh ? "fresh" : "stale")));
+    list.appendChild(c);
+  }
+}
+function renderFind() {
+  const box = $("#find");
+  if (!findId) { box.classList.remove("on"); return; }
+  const t = tags.get(findId); if (!t) return;
+  box.classList.add("on");
+  $("#fId").textContent = "tag " + t.id; $("#fRssi").textContent = t.last.rssi; $("#fTrend").textContent = trendOf(t);
+  $("#fMeter").style.width = meterPct(t.last.rssi) + "%";
+  const wl = wokeLeft(t.id);
+  $("#fAgo").textContent = "heard " + ago(t.last.t) + " · SNR " + t.last.snr + " · best " + t.best.rssi + " dBm" +
+    (wl ? " · awake: a beacon every ~3 s, " + Math.ceil(wl / 60000) + " min left" : " · at rest: one beacon a minute");
+  $("#fFix").textContent = t.fix ? (phone ? (() => { const db = distBearing(phone, t.fix); return "tag's own fix: " + Math.round(db.d) + " m to the " + db.card + " (" + Math.round(db.br) + "°), " + ago(t.fix.t); })() : "tag sent a fix; turn on phone GPS for distance") : "the tag has no GPS fix: follow the signal";
+  const svg = $("#spark"); svg.innerHTML = "";
+  const h = t.hist; if (h.length > 1) {
+    const pts = h.map((x, i) => (i / (h.length - 1) * 300).toFixed(1) + "," + (90 - meterPct(x.rssi) * 0.9).toFixed(1)).join(" ");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "polyline"); p.setAttribute("points", pts); p.setAttribute("fill", "none"); p.setAttribute("stroke", "currentColor"); p.setAttribute("stroke-width", "3"); svg.appendChild(p);
+  }
+}
+$("#fClose").onclick = () => { findId = null; renderFind(); };
+
+/* ---------- wake a tag (GasCap_HikeLogger 1.2: WAKE,<id> -> TX line) ---------- */
+let fwVersion = "";
+const wake = { sending: false, id: "", last: 0, msg: "", cls: "", woke: new Map(), timer: null };   // woke: id -> until (ms)
+const WAKE_COOLDOWN_MS = 60000, WAKE_HOLD_MS = 600000;
+function fwAtLeast(maj, min) { const m = /^(\d+)\.(\d+)/.exec(fwVersion); return !!m && (+m[1] > maj || (+m[1] === maj && +m[2] >= min)); }
+function wakeBlocked() {
+  if (!link && !window.__demo) return "Connect the GasCap first.";
+  if (gc.dev) return "The Bluetooth receiver cannot wake tags: use the GasCap.";
+  if (!fwAtLeast(1, 2)) return fwVersion ? "Waking needs GasCap_HikeLogger 1.2 (this GasCap runs " + fwVersion + ")." : "Waiting for the GasCap's firmware version (Refresh on More).";
+  if (gc.band === "916") return "Waking transmits only on 868 (Nigeria): switch the band to 868 on More.";
+  if (gc.mode === "SCAN") return "Stop the scan first (Survey).";
+  if (wake.sending) return "Sending…";
+  const left = WAKE_COOLDOWN_MS - (Date.now() - wake.last);
+  if (wake.last && left > 0) return "Next wake in " + Math.ceil(left / 1000) + " s (radio duty limit).";
+  return "";
+}
+function wakeMsg(text, cls) { wake.msg = text; wake.cls = cls || ""; renderWake(); }
+function renderWake() {
+  const why = wakeBlocked();
+  $("#wakeBtn").disabled = !!why; $("#fWake").disabled = !!why;
+  const show = wake.msg || why || "The tag then beacons every 3 s for 10 min instead of once a minute, for finding it by signal. Costs the tag about 2 mAh; one wake a minute.";
+  for (const id of ["#wakeInfo", "#fWakeInfo"]) {
+    $(id).textContent = show + (wake.msg && why && why !== "Sending…" && !wake.sending ? " · " + why : "");
+    $(id).className = "small" + (wake.cls ? "" : " mute");
+    $(id).style.color = wake.cls === "err" ? "var(--bad)" : wake.cls === "ok" ? "var(--ok)" : "";
+  }
+}
+function wakeTag(raw) {
+  const id = String(raw || "").trim().toUpperCase();
+  if (!/^[0-9A-F]{1,4}$/.test(id)) { wakeMsg("Tag ID: 1-4 hex digits, e.g. 650D.", "err"); return; }
+  const why = wakeBlocked(); if (why) { wakeMsg(why, "err"); return; }
+  const pid = id.padStart(4, "0");
+  wake.sending = true; wake.id = pid; wake.last = Date.now();
+  wakeMsg("Waking " + pid + ": the GasCap sends up to 16 copies and stops when the tag answers (up to ~22 s)…");
+  feedLine(new Date().toLocaleTimeString() + "  WAKE," + pid + " sent", "act");
+  clearTimeout(wake.timer);
+  wake.timer = setTimeout(() => { if (wake.sending) { wake.sending = false; wakeMsg("No result from the GasCap after 35 s.", "err"); } }, 35000);
+  if (window.__demo) { setTimeout(() => onLine("TX,0,3,WAKE," + pid + ",REPLY,-"), 3000); return; }
+  send("WAKE," + pid).catch((e) => { wake.sending = false; wakeMsg("Could not send: " + e.message, "err"); });
+}
+function wakeResult(l) {
+  const f = l.split(",");                      // TX,<ms>,<copies>,WAKE,<id>,<REPLY|NOREPLY>,<record|->
+  if (f[3] !== "WAKE") return;
+  clearTimeout(wake.timer); wake.sending = false; wake.last = Date.now();
+  const id = f[4], copies = f[2];
+  if (f[5] === "REPLY") {
+    wake.woke.set(id, Date.now() + WAKE_HOLD_MS);
+    wakeMsg("Tag " + id + " is awake: a beacon every ~3 s for 10 min. Follow the beeps and the number.", "ok");
+    feedLine(new Date().toLocaleTimeString() + "  tag " + id + " woke (" + copies + " copies)", "tagline");
+    vibe();
+  } else {
+    wakeMsg("No answer from " + id + " after " + copies + " copies: out of range, deep in a burrow, or a different ID. Move closer and try again in a minute.", "err");
+    feedLine(new Date().toLocaleTimeString() + "  WAKE," + id + ": no answer", "err");
+  }
+  renderTags(); renderFind();
+}
+function wokeLeft(id) { const u = wake.woke.get(id); return u && u > Date.now() ? u - Date.now() : 0; }
+
+/* ---------- download a tag (GasCap_HikeLogger 2.0: DOWNLOAD,<id> -> UP / D / UPDONE / UPFAIL lines) ---------- */
+const DL_COOLDOWN_MS = 60000, TAGDATA_KEY = "gascapMonitorTagData.v1";
+const dl = { running: false, id: "", recs: 0, page: -1, started: 0, last: 0, heard: 0, msg: "", cls: "" };
+let tagData = [];                              // {id, page, rec, lat, lon, pa, cv, tmin, got}
+try { const t = JSON.parse(localStorage.getItem(TAGDATA_KEY) || "[]"); if (Array.isArray(t)) tagData = t; } catch (e) {}
+const tagDataKeys = new Set(tagData.map((r) => r.id + "|" + r.page + "|" + r.rec));
+let tagDataTimer = null;
+function saveTagData() { if (window.__demo || tagDataTimer) return; tagDataTimer = setTimeout(() => { tagDataTimer = null; try { localStorage.setItem(TAGDATA_KEY, JSON.stringify(tagData)); } catch (e) {} }, 2000); }
+function tagRecCount(id) { let n = 0; for (const r of tagData) if (r.id === id) n++; return n; }
+function dlBlocked() {
+  if (!link && !window.__demo) return "Connect the GasCap first.";
+  if (gc.dev) return "The Bluetooth receiver cannot download tags: use the GasCap.";
+  if (!fwAtLeast(2, 0)) return fwVersion ? "Downloading needs GasCap_HikeLogger 2.0 (this GasCap runs " + fwVersion + ")." : "Waiting for the GasCap's firmware version (Refresh on More).";
+  if (dl.running) return "";
+  if (gc.band === "916") return "Downloading transmits only on 868 (Nigeria): switch the band to 868 on More.";
+  if (gc.mode === "SCAN") return "Stop the scan first (Survey).";
+  if (wake.sending) return "A wake is running.";
+  const left = DL_COOLDOWN_MS - (Date.now() - dl.last);
+  if (dl.last && left > 0) return "Next download in " + Math.ceil(left / 1000) + " s (radio duty limit).";
+  return "";
+}
+function dlMsg(text, cls) { dl.msg = text; dl.cls = cls || ""; renderDl(); }
+function renderDl() {
+  const why = dlBlocked();
+  $("#dlBtn").disabled = !!why || dl.running; $("#fDl").disabled = !!why || dl.running;
+  $("#fDlStop").hidden = !dl.running;
+  const show = dl.msg || why || "Download reads the tag's log (positions, pressure, battery) into the GasCap and this phone, as the drone does. Stand near the tag; it takes a minute or two.";
+  for (const id of ["#dlInfo", "#fDlInfo"]) {
+    $(id).textContent = show + (dl.msg && why && !dl.running ? " · " + why : "");
+    $(id).className = "small" + (dl.cls ? "" : " mute");
+    $(id).style.color = dl.cls === "err" ? "var(--bad)" : dl.cls === "ok" ? "var(--ok)" : "";
+  }
+  renderTagData();
+}
+function downloadTag(raw) {
+  const id = String(raw || "").trim().toUpperCase();
+  if (!/^[0-9A-F]{1,4}$/.test(id)) { dlMsg("Tag ID: 1-4 hex digits, e.g. 1526.", "err"); return; }
+  const why = dlBlocked(); if (why || dl.running) { dlMsg(why || "A download is running.", "err"); return; }
+  const pid = id.padStart(4, "0");
+  Object.assign(dl, { running: true, id: pid, recs: 0, page: -1, started: Date.now(), heard: Date.now() });
+  dlMsg("Downloading " + pid + ": waking it, then reading its log… keep the phone and GasCap near the tag.");
+  feedLine(new Date().toLocaleTimeString() + "  DOWNLOAD," + pid + " sent", "act");
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  if (window.__demo) { demoDownload(pid); return; }
+  send("DOWNLOAD," + pid).catch((e) => { dl.running = false; dlMsg("Could not send: " + e.message, "err"); });
+}
+const DL_FAIL = { noreply: "The tag did not answer: move closer, check the ID, try again in a minute.",
+                  stall: "The link kept failing: move closer and try again. What arrived is saved.",
+                  aborted: "Stopped. What arrived is saved.", storage: "The GasCap's log could not take more records (More: log state).",
+                  logfull: "The GasCap's log is full: read it on the laptop, then erase it.",
+                  legacy: "This tag uses an older upload format that the GasCap does not read." };
+const PROF_NAME = { 3: "SF7/BW500", 4: "SF8/BW500", 5: "SF9/BW500", 6: "SF10/BW250", 7: "SF10/BW125" };
+function dlLine(l) {
+  const f = l.split(","), now = Date.now();
+  dl.heard = now;
+  if (f[0] === "D") {                          // D,<id>,<page>,<rec>,<lat>,<lon>,<press Pa>,<vbat cV>,<time min>
+    const key = f[1] + "|" + f[2] + "|" + f[3];
+    if (!tagDataKeys.has(key)) {
+      tagDataKeys.add(key);
+      tagData.push({ id: f[1], page: +f[2], rec: +f[3], lat: +f[4], lon: +f[5], pa: +f[6], cv: +f[7], tmin: +f[8], got: now });
+      saveTagData();
+    }
+    if (f[1] === dl.id) { dl.recs++; dl.page = +f[2]; }
+    if (dl.recs % 25 === 1) dlMsg("Downloading " + dl.id + ": " + dl.recs + " records (page " + dl.page + ")…");
+    return;
+  }
+  const id = f[1];
+  if (f[0] === "UPSTART") { dlMsg("Downloading " + id + " at " + (PROF_NAME[f[2]] || "profile " + f[2]) + "…"); return; }
+  if (f[0] === "UPSTAT") return;
+  if (f[0] === "UPDONE") {
+    dl.running = false; dl.last = now;
+    dlMsg("Done: " + f[2] + " records from " + id + " in " + Math.round(+f[4] / 1000) + " s. Saved on the GasCap and this phone (More: Save tag data CSV).", "ok");
+    feedLine(new Date().toLocaleTimeString() + "  download " + id + " done: " + f[2] + " records", "tagline");
+    vibe(); beep(-60); renderTags(); renderFind();
+    return;
+  }
+  if (f[0] === "UPFAIL") {
+    dl.running = false; dl.last = now;
+    dlMsg((DL_FAIL[f[2]] || "Failed (" + f[2] + ").") + (dl.recs ? " " + dl.recs + " records arrived." : ""), "err");
+    feedLine(new Date().toLocaleTimeString() + "  download " + id + " failed: " + f[2], "err");
+    renderTags(); renderFind();
+    return;
+  }
+  // UP,<id>,<event>,...
+  const ev = f[2];
+  if (ev === "WAKE") dlMsg("Waking " + id + " (up to 10 s)…");
+  else if (ev === "AWAKE") { wake.woke.set(id, now + WAKE_HOLD_MS); dlMsg("Tag " + id + " is awake; asking for its log…"); }
+  else if (ev === "NOWAKE") dlMsg("No beacon from " + id + " yet; asking for its log anyway…");
+  else if (ev === "ACKED") dlMsg("Downloading " + id + ": saved up to page " + f[3] + " (" + f[5] + " records)…");
+  else if (ev === "GAP" || ev === "NAK" || ev === "STEPDOWN" || ev === "REQUERY")
+    feedLine(new Date().toLocaleTimeString() + "  download " + id + ": " + (ev === "STEPDOWN" ? "slower setting " + (PROF_NAME[f[3]] || f[3]) : ev === "GAP" ? "gap at page " + f[3] + ", continuing from there" : ev.toLowerCase()), "act");
+}
+$("#dlBtn").onclick = () => downloadTag($("#wakeId").value);
+$("#fDl").onclick = () => { if (findId) downloadTag(findId); };
+$("#fDlStop").onclick = () => { if (window.__demo) { dlLine("UPFAIL," + dl.id + ",aborted"); return; } send("STOP").catch(() => {}); };
+setInterval(() => {
+  if (dl.running && !window.__demo && Date.now() - dl.heard > 120000) { dl.running = false; dlMsg("No news from the GasCap for 2 min (STATUS on More shows if it still runs).", "err"); }
+  renderDl();
+}, 1000);
+function tagDataRows() {
+  const t0 = Date.UTC(2024, 0, 1);
+  return tagData.map((r) => ({ tag: r.id, page: r.page, rec: r.rec, time_utc: r.tmin ? new Date(t0 + r.tmin * 60000).toISOString().slice(0, 16) + "Z" : "",
+    lat: r.lat || r.lon ? (r.lat / 1e7).toFixed(7) : "", lon: r.lat || r.lon ? (r.lon / 1e7).toFixed(7) : "", pressure_hpa: (r.pa / 100).toFixed(2),
+    battery_v: (r.cv / 100).toFixed(2), downloaded_at: new Date(r.got).toISOString() }));
+}
+function renderTagData() {
+  const kv = $("#tagDataKv"); if (!kv) return;
+  kv.innerHTML = "";
+  const add = (k, v) => { const d = el("div"); d.appendChild(el("b", k)); d.appendChild(el("span", v)); kv.appendChild(d); };
+  const by = new Map(); for (const r of tagData) by.set(r.id, (by.get(r.id) || 0) + 1);
+  add("Records", String(tagData.length));
+  add("Tags", by.size ? [...by].map(([k, v]) => k + " (" + v + ")").join(", ") : "none yet");
+}
+$("#saveTagCsv").onclick = () => {
+  const rows = tagDataRows(); if (!rows.length) return;
+  const head = Object.keys(rows[0]);
+  download("gascap_tagdata_" + stamp() + ".csv", [head.join(",")].concat(rows.map((r) => head.map((h) => r[h]).join(","))).join("\n") + "\n", "text/csv");
+};
+$("#clearTagData").onclick = () => { if (!confirm("Clear the downloaded tag data on this phone? Save the CSV first; the GasCap keeps its own copy.")) return; tagData = []; tagDataKeys.clear(); try { localStorage.removeItem(TAGDATA_KEY); } catch (e) {} renderTagData(); renderTags(); };
+function demoDownload(id) {
+  const seq = [["UP," + id + ",WAKE", 400], ["UP," + id + ",AWAKE,3200", 3200], ["UP," + id + ",CONTACT,3,40", 100], ["UPSTART," + id + ",3", 1300]];
+  let t = 0, page = 0;
+  for (let p = 0; p < 6; p++) for (let r = 0; r < 7; r++) seq.push(["D," + id + "," + p + "," + r + "," + (424471000 + 1200 + p * 40 + r) + "," + (-711243000 + 900 - p * 30) + "," + (92240 - p * 2) + "," + (362 - p) + "," + (1530000 + p * 14 + r * 2), r ? 15 : 110]);
+  seq.push(["UP," + id + ",ACKED,6,0,42", 300], ["UPSTAT," + id + ",3,42,6,9000,0,-80,8,-82,7,1,0", 10], ["UPDONE," + id + ",42,6,9000,6,0", 10]);
+  for (const [l, d] of seq) { t += d; setTimeout(() => dlLine(l), t); }
+  void page;
+}
+$("#wakeBtn").onclick = () => wakeTag($("#wakeId").value);
+$("#wakeId").addEventListener("keydown", (e) => { if (e.key === "Enter") wakeTag($("#wakeId").value); });
+$("#fWake").onclick = () => { if (findId) wakeTag(findId); };
+setInterval(renderWake, 1000);
+setInterval(() => { if (tags.size) { renderTags(); renderFind(); } }, 5000);
+
+function renderGrid() {
+  const band = gc.band === "916" ? 916 : 868, tb = $("#grid"); tb.innerHTML = "";
+  const hr = el("tr"); hr.appendChild(el("th", "MHz", "ch")); for (const [sf, bw] of SCAN_CFGS) hr.appendChild(el("th", "SF" + sf + (bw !== 125 ? "/" + bw : ""))); tb.appendChild(hr);
+  let max = 1; for (const g of grid.values()) max = Math.max(max, g.p + g.a);
+  for (const fq of SCAN_FREQ[band]) {
+    const tr = el("tr"); tr.appendChild(el("th", (fq / 1e6).toFixed(3), "ch"));
+    for (const [sf, bw] of SCAN_CFGS) {
+      const g = grid.get(fq + "|" + sf + "|" + bw), td = el("td", g ? (g.p ? "P" + g.p : "") + (g.p && g.a ? " " : "") + (g.a ? "A" + g.a : "") : "·");
+      if (g) td.style.background = "rgba(var(--heat)," + (0.15 + 0.65 * (g.p + g.a) / max).toFixed(2) + ")";
+      td.onclick = () => { $("#cellInfo").textContent = (fq / 1e6).toFixed(3) + " MHz, SF" + sf + ", BW " + bw + " kHz: " + hint(fq, sf, bw) + (g ? " · " + g.p + " packets, " + g.a + " activity" : " · nothing yet"); };
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  }
+}
+function renderMore() {
+  const kv = $("#gcKv"); kv.innerHTML = "";
+  const add = (box, k, v) => { const d = el("div"); d.appendChild(el("b", k)); d.appendChild(el("span", v)); box.appendChild(d); };
+  if (gc.id) add(kv, gc.dev ? "Bluetooth receiver" : "GasCap", (gc.dev ? gc.dev + " " : "") + gc.id);
+  if (gc.vbat && gc.vbat !== "-") add(kv, "Battery", gc.vbat + " V");
+  if (gc.records) add(kv, "Its own log", gc.records + " / " + gc.capacity + " records");
+  if (gc.log) add(kv, "Log state", noLog() ? "none: live only (this phone keeps the walk)" : gc.log);
+  if (gc.radio) add(kv, "LoRa radio", gc.radio === "OK" ? "OK" : "not answering");
+  if (gc.mode) add(kv, "Mode", gc.mode === "SCAN" ? "scan (" + gc.dwell + " s on tags' channel)" : "listen");
+  if (gcGnss.fix) add(kv, "GasCap GPS", gcGnss.fix === "none" ? "no fix (" + gcGnss.sv + " sats)" : gcGnss.fix + ", ±" + gcGnss.ehpe + " m");
+  if (!kv.childNodes.length) kv.appendChild(el("div", "Not connected.", "mute"));
+  const sk = $("#sessKv"); sk.innerHTML = "";
+  const heard = sess.events.filter((e) => e.k === "h");
+  add(sk, "Started", new Date(sess.started).toLocaleString());
+  add(sk, "Packets", String(heard.length));
+  add(sk, "Tags", [...tags.keys()].join(", ") || "none");
+  add(sk, "Activity events", String(sess.events.length - heard.length));
+}
+
+/* ---------- commands ---------- */
+$("#scanOn").onclick = () => send("SCAN,ON," + $("#dwell").value);
+$("#scanOff").onclick = () => send("SCAN,OFF");
+$("#status").onclick = () => send("STATUS");
+$("#band").onchange = () => send("BAND," + $("#band").value);
+
+/* ---------- exports (this walk) ---------- */
+function eventRows() {
+  return sess.events.map((e) => {
+    const u8 = fromHex(e.hex || ""), d = e.k === "h" ? describe(u8) : null, b = d && d.beacon;
+    return { time: new Date(e.t).toISOString(), kind: e.k === "h" ? "packet" : "activity", freq_mhz: (e.fq / 1e6).toFixed(3), sf: e.sf, bw_khz: e.bw, sync: e.sy || "",
+             rssi: e.k === "h" ? e.rssi : "", snr: e.k === "h" ? e.snr : "", what: d ? d.text.replace(/"/g, "'") : hint(e.fq, e.sf, e.bw), tag: b ? b.id : "",
+             tag_lat: b && b.fix ? b.lat.toFixed(7) : "", tag_lon: b && b.fix ? b.lon.toFixed(7) : "", tag_vbat: b ? b.vbat.toFixed(2) : "",
+             phone_lat: e.pl != null ? e.pl.toFixed(7) : "", phone_lon: e.po != null ? e.po.toFixed(7) : "", phone_acc_m: e.pa != null ? e.pa : "",
+             gascap_lat: e.gl != null ? e.gl.toFixed(7) : "", gascap_lon: e.go != null ? e.go.toFixed(7) : "", gascap_record: e.rec || "", hex: e.hex || "" };
+  });
+}
+$("#saveCsv").onclick = () => {
+  const rows = eventRows(); if (!rows.length) return;
+  const head = Object.keys(rows[0]), q = (v) => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v;
+  download("gascap_walk_" + stamp() + ".csv", [head.join(",")].concat(rows.map((r) => head.map((h) => q(r[h])).join(","))).join("\n") + "\n", "text/csv");
+};
+$("#saveGpx").onclick = () => {
+  const x = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<gpx version="1.1" creator="GasCap Monitor" xmlns="http://www.topografix.com/GPX/1/1">'];
+  for (const e of sess.events) {
+    const lat = e.pl != null ? e.pl : e.gl, lon = e.pl != null ? e.po : e.go; if (lat == null) continue;
+    const d = e.k === "h" ? describe(fromHex(e.hex)) : null;
+    out.push(`<wpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}"><time>${new Date(e.t).toISOString()}</time><name>${x(d && d.beacon ? d.beacon.id + " " + e.rssi + " dBm" : e.k === "h" ? "packet " + e.rssi + " dBm" : "LoRa activity")}</name><desc>${x((d ? d.text : hint(e.fq, e.sf, e.bw)) + " @ " + (e.fq / 1e6).toFixed(3) + " SF" + e.sf + "/" + e.bw)}</desc></wpt>`);
+    if (d && d.beacon && d.beacon.fix) out.push(`<wpt lat="${d.beacon.lat.toFixed(7)}" lon="${d.beacon.lon.toFixed(7)}"><time>${new Date(e.t).toISOString()}</time><name>${x(d.beacon.id + " own fix")}</name></wpt>`);
+  }
+  out.push("</gpx>");
+  download("gascap_walk_" + stamp() + ".gpx", out.join("\n") + "\n", "application/gpx+xml");
+};
+$("#clearSess").onclick = () => { if (!confirm("Clear this walk's events on this phone? Save CSV first if you need them.")) return; sess = { started: Date.now(), events: [] }; try { localStorage.removeItem(KEY); } catch (e) {} rebuildFromSession(); $("#feed").innerHTML = ""; renderTags(); renderGrid(); renderMore(); };
+
+/* ---------- the GasCap's own log, as CSV ---------- */
+function dumpLine(l) {
+  dumpState.last = Date.now();
+  if (l.startsWith("DUMP,BEGIN,")) { const f = l.split(","); dumpState.total = +f[3] - +f[2]; return; }
+  if (l.startsWith("R,")) { dumpState.lines.push(l); if (dumpState.lines.length % 100 === 0) $("#dumpInfo").textContent = dumpState.lines.length + " / " + dumpState.total; return; }
+  if (l.startsWith("DUMP,END,")) {
+    const head = "record,type,flags,hike,unix,ms_since_power_up,lat_e7,lon_e7,alt_m,ehpe_dm,sv,fix_age_s,rssi,snr,len,vbat_cV,packet_hex,record_ok";
+    download("gascap_" + (gc.id || "x") + "_log_" + stamp() + ".csv", head + "\n" + dumpState.lines.map((x) => x.slice(2)).join("\n") + "\n", "text/csv");
+    $("#dumpInfo").textContent = "saved " + dumpState.lines.length + " records (the laptop page decodes and maps them)";
+    clearInterval(dumpState.iv); dumpState = null;
+  }
+}
+$("#dumpCsv").onclick = () => {
+  dumpState = { lines: [], total: 0, last: Date.now() };
+  dumpState.iv = setInterval(() => { if (dumpState && Date.now() - dumpState.last > 15000) { clearInterval(dumpState.iv); $("#dumpInfo").textContent = dumpState.lines.length ? "stopped after " + dumpState.lines.length + " records (no more data)" : "no answer"; dumpState = null; } }, 2000);
+  $("#dumpInfo").textContent = "reading…"; send("DUMP");
+};
+
+/* ---------- demo (#demo): made-up lines around a test site, nothing saved ---------- */
+function demo() {
+  window.__demo = true; sess = { started: Date.now(), events: [] };
+  const lat0 = 42.4471, lon0 = -71.1243;
+  const beacon = (id, seq, fix) => { const u = new Uint8Array(24), v = new DataView(u.buffer); u[0] = 0xA7; u[1] = parseInt(id.slice(0, 2), 16); u[2] = parseInt(id.slice(2), 16); u[3] = seq & 255;
+    if (fix) { v.setInt32(4, Math.round((lat0 + 0.0012) * 1e7), true); v.setInt32(8, Math.round((lon0 + 0.0009) * 1e7), true); }
+    v.setInt16(12, 610, true); v.setUint16(14, 46120, true); v.setInt16(16, 2650, true); v.setUint16(18, 7000, true); v.setUint16(20, 361, true); v.setUint16(22, crc16(u.subarray(0, 22)), true);
+    return [...u].map(hex2).join(""); };
+  onState("connected (demo)"); $("#conn").className = "pill warn";
+  onLine("READY,GasCap_HikeLogger,2.0 (demo)");
+  onLine("STATUS,id,DEMO,hike,3,records,120,capacity,32640,band,868,trail,60,vbat,3.62,clock,GPS,mode,LISTEN,dwell,4,sweeps,0,log,OK");
+  onLine("GNSS,fix,3D,sv,9,ehpe,4.8,age,0");
+  let k = 0, r1 = -112, seq = 10;
+  setInterval(() => {
+    phone = { lat: lat0 + k * 0.00002, lon: lon0, acc: 6, t: Date.now() };
+    $("#gpsInfo").textContent = "phone GPS ±6 m (demo)"; $("#gpsInfo").className = "pill ok";
+    const g = Math.round(phone.lat * 1e7) + "," + Math.round(phone.lon * 1e7) + ",1";
+    k++;
+    if (k % (wokeLeft("1526") ? 2 : 3) === 0) { r1 = Math.min(-55, r1 + Math.round(Math.random() * 6 - 1)); onLine("HEARD," + (100 + k) + "," + k * 1000 + "," + r1 + "," + Math.round((r1 + 120) / 3) + ",24,1526," + beacon("1526", seq++, true) + "," + g + ",869525000,125,10,PUB"); }
+    if (k % 7 === 0) onLine("HEARD," + (200 + k) + "," + k * 1000 + ",-101,-4,24,D005," + beacon("D005", seq, false) + "," + g + ",869525000,125,10,PUB");
+    if (k % 4 === 0) onLine("ACT," + k * 1000 + ",868,2,868100000,125,7,PUB,-");
+    if (k % 5 === 0) onLine("ACT," + k * 1000 + ",868,0,869525000,250,11,PRIV,-");
+    if (k % 9 === 0) onLine("HEARD," + (300 + k) + "," + k * 1000 + ",-117,-9,21,-,40A1B2C3D48003001122334455667788AABBCC," + g + ",868300000,125,9,PUB");
+    if (k % 6 === 0) onLine("SWEEP," + k / 6 + ",1420," + (k % 4 === 0 ? 2 : 1));
+  }, 1500);
+}
+
+/* ---------- start ---------- */
+if (location.hash === "#demo") demo();
+rebuildFromSession(); renderTags(); renderGrid(); renderMore(); gpsStart();
+$("#feedCount").textContent = sess.events.length + " events this walk";
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
