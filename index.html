@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#12201a">
 <title>GasCap Monitor</title>
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="leaflet/leaflet.css">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
@@ -32,7 +33,7 @@ select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);bo
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .mute{color:var(--mute)}.mono{font-family:var(--mono);font-size:13px}.small{font-size:13px}
 .note{border-left:3px solid var(--accent);padding:8px 12px;background:var(--panel2);border-radius:8px;margin:8px 0;font-size:14px}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{background:none;border:0;color:var(--mute);font-size:14px;padding:12px 4px;min-height:56px}
 nav button.on{color:var(--accent);font-weight:700}
 .tab{display:none}.tab.on{display:block}
@@ -71,6 +72,35 @@ nav button.on{color:var(--accent);font-weight:700}
 #find .meter{width:100%;max-width:520px;height:22px;border-radius:11px;margin:16px 0}
 #spark{width:100%;max-width:520px;height:90px}
 @media (max-width:420px){main{padding:10px 10px 96px}.tag .rssi{font-size:26px}}
+/* map tab */
+#mapBox{height:58vh;min-height:300px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#dfe6dc;margin-top:8px}
+#mapBox:fullscreen{border-radius:0;height:100%}
+#mapBox.picking,#mapBox.measuring{cursor:crosshair}
+.mapbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mapbar select{flex:1 1 150px;min-width:0}
+.ptform{display:grid;gap:8px}
+.ptform input{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);width:100%}
+.ptform input.bad{border-color:var(--bad)}
+#ptMsg.err{color:var(--bad)}
+.pt{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.pt:last-child{border-bottom:0}
+.pt input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.pt .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt .co{grid-column:2/4;font-family:var(--mono);font-size:12px;color:var(--mute)}
+.pt .dist{grid-column:2/4;font-size:14px;color:var(--accent);font-weight:600}
+.pt .acts{display:flex;gap:4px}.pt .acts button{min-height:36px;padding:6px 10px;font-size:14px}
+.pt.target .nm{color:#c026d3}
+#measureInfo b{font-size:20px;color:var(--accent)}
+.pt-icon div{width:14px;height:14px;transform:rotate(45deg);background:#c026d3;border:2px solid #fff;border-radius:2px;box-shadow:0 1px 4px #0008}
+.me-icon div{width:16px;height:16px;border-radius:50%;background:#1d6fe0;border:3px solid #fff;box-shadow:0 0 0 1px #0006,0 1px 6px #0008}
+.leaflet-tooltip.lbl{background:#14161fd9;color:#fff;border:0;box-shadow:none;font:600 12px/1.2 system-ui,sans-serif;padding:2px 6px}
+.leaflet-tooltip.lbl::before{display:none}
+.leaflet-tooltip.lbl.tag{color:#a5e5a8}.leaflet-tooltip.lbl.old{color:#ffcc80;font-weight:500}
+.leaflet-tooltip.lbl.pt{color:#f3c1ff}.leaflet-tooltip.lbl.place{background:#14161f99;font-weight:500}
+.leaflet-tooltip.lbl.dist{color:#ffd54f}.leaflet-tooltip.lbl.tgt{color:#f3c1ff;font-size:13px}
+.leaflet-popup-content{font-size:14px;margin:10px 12px}
+.leaflet-popup-content .ll{font-family:var(--mono);font-weight:600}
+.leaflet-popup-content button{margin:6px 4px 0 0;min-height:36px;padding:6px 10px;font-size:14px}
 </style>
 </head>
 <body>
@@ -105,6 +135,38 @@ nav button.on{color:var(--accent);font-weight:700}
     </div>
     <div class="tags" id="tagList"></div>
     <div class="card mute" id="tagEmpty">No tags heard yet. Tags beacon about once a minute at rest; stand still for a minute where you expect one.</div>
+  </section>
+
+  <section class="tab" id="t-map">
+    <div class="card" style="padding:10px">
+      <div class="mapbar">
+        <select id="mapMode" aria-label="Map">
+          <option value="auto">Map: auto (satellite if online, else Mbe relief)</option>
+          <option value="relief">Mbe relief (offline, built in)</option>
+          <option value="online">Satellite (needs internet)</option>
+        </select>
+        <button class="b" id="mapMe" title="Center on my position">◎ Me</button>
+        <button class="b" id="mapMeasure">Measure</button>
+        <button class="b" id="mapFull" title="Full screen">⛶</button>
+      </div>
+      <div id="mapBox"></div>
+      <div class="mute small" id="mapStatus" style="margin-top:6px"></div>
+    </div>
+    <div class="card" id="measureInfo" hidden></div>
+    <div class="card">
+      <h2>Add a point</h2>
+      <div class="ptform">
+        <input id="ptName" placeholder="Name (optional)" maxlength="40" autocomplete="off">
+        <input id="ptCoords" placeholder="6.2610, 9.0446  or  6°15'40&quot;N 9°02'41&quot;E" autocomplete="off" spellcheck="false" inputmode="text">
+        <div class="row"><button class="b primary" id="ptAdd">Add point</button><button class="b" id="ptPick">Pick on map</button><button class="b" id="ptHere">My position</button></div>
+        <div class="mute small" id="ptMsg">Tap the map anywhere for its coordinates and distance from you.</div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Points</h2>
+      <div id="ptList"></div>
+      <p class="mute small" style="margin:8px 0 0">Distances are straight lines from your phone's GPS, not walking distances. Tags with a GPS fix show on the map (green = heard in the last 5 min, orange = older fix).</p>
+    </div>
   </section>
 
   <section class="tab" id="t-survey">
@@ -183,6 +245,7 @@ nav button.on{color:var(--accent);font-weight:700}
 
 <nav>
   <button class="on" data-tab="tags">Tags</button>
+  <button data-tab="map">Map</button>
   <button data-tab="survey">Survey</button>
   <button data-tab="feed">Feed</button>
   <button data-tab="more">More</button>
@@ -208,6 +271,7 @@ nav button.on{color:var(--accent);font-weight:700}
   <button class="b" id="fClose" style="margin-top:16px">Close</button>
 </div>
 
+<script src="leaflet/leaflet.js"></script>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
@@ -916,7 +980,7 @@ $("#dumpCsv").onclick = () => {
 /* ---------- demo (#demo): made-up lines around a test site, nothing saved ---------- */
 function demo() {
   window.__demo = true; sess = { started: Date.now(), events: [] };
-  const lat0 = 42.4471, lon0 = -71.1243;
+  const lat0 = location.hash === "#demo-mbe" ? 6.2560 : 42.4471, lon0 = location.hash === "#demo-mbe" ? 9.0700 : -71.1243;
   const beacon = (id, seq, fix) => { const u = new Uint8Array(24), v = new DataView(u.buffer); u[0] = 0xA7; u[1] = parseInt(id.slice(0, 2), 16); u[2] = parseInt(id.slice(2), 16); u[3] = seq & 255;
     if (fix) { v.setInt32(4, Math.round((lat0 + 0.0012) * 1e7), true); v.setInt32(8, Math.round((lon0 + 0.0009) * 1e7), true); }
     v.setInt16(12, 610, true); v.setUint16(14, 46120, true); v.setInt16(16, 2650, true); v.setUint16(18, 7000, true); v.setUint16(20, 361, true); v.setUint16(22, crc16(u.subarray(0, 22)), true);
@@ -940,8 +1004,168 @@ function demo() {
   }, 1500);
 }
 
+/* ---------- map tab (Leaflet 1.9.4 vendored; Mbe relief rendered from SRTM, public domain) ---------- */
+const MAP_PT_KEY = "gascapMonitorPoints.v1";
+const RELIEF_BOUNDS = [[6.18, 9.00], [6.38, 9.16]];
+let lmap = null, points = [], targetPt = null, picking = false, measuring = false, measurePts = [], measureFromMe = false, mapMode = "auto", followMe = false;
+try { points = JSON.parse(localStorage.getItem(MAP_PT_KEY) || "[]"); } catch (e) {}
+try { mapMode = localStorage.getItem("gascapMapMode") || "auto"; } catch (e) {}
+const savePoints = () => { try { localStorage.setItem(MAP_PT_KEY, JSON.stringify(points)); } catch (e) {} };
+function distBrg(a, b) {
+  const k = Math.PI / 180, R = 6371008.8, p1 = a.lat * k, p2 = b.lat * k, dl = (b.lon - a.lon) * k;
+  const h = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return [2 * R * Math.asin(Math.sqrt(h)), (Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / k + 360) % 360];
+}
+const fmtDm = m => m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(m < 10000 ? 2 : 1) + " km";
+const cmp16 = b => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(b / 22.5) % 16];
+const fmtLL = (la, lo) => la.toFixed(5) + ", " + lo.toFixed(5);
+const meKnown = () => phone && Date.now() - phone.t < 60000;
+function fromMe(p) { if (!meKnown()) return ""; const [d, b] = distBrg(phone, p); return fmtDm(d) + " " + cmp16(b) + " (" + Math.round(b) + "°) from you"; }
+function agoTxt(t) { const s = (Date.now() - t) / 1000; return s < 90 ? Math.round(s) + " s ago" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago"; }
+const escH = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function parseOneC(t) { t = t.trim(); if (!t) return null; const neg = /^-/.test(t) || /[SW]/i.test(t);
+  const n = (t.match(/\d+(?:\.\d+)?/g) || []).map(Number); if (!n.length || n.length > 3) return null;
+  const v = n[0] + (n[1] || 0) / 60 + (n[2] || 0) / 3600; return neg ? -v : v; }
+function parseLL(t) { t = String(t).trim(); if (!t) return null; let a, b, m;
+  if ((m = t.match(/^(.*?[NS])\s*[,;]?\s*(.+[EW])$/i)) || (m = t.match(/^([NS].*?)[\s,;]+([EW].*)$/i))) [a, b] = [m[1], m[2]];
+  else if (/[,;]/.test(t)) [a, b] = t.split(/[,;]/);
+  else { const p = t.split(/\s+/); if (p.length !== 2) return null; [a, b] = p; }
+  const la = parseOneC(a), lo = parseOneC(b || ""); if (la == null || lo == null || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+  return { lat: la, lon: lo }; }
+
+let L_online, L_relief, ptLayer, tagLayer, tgtLayer, measLayer, meMarker, meCircle;
+function mapInit() {
+  if (lmap || typeof L === "undefined") return;
+  lmap = L.map("mapBox", { zoomControl: true, attributionControl: true }).setView([6.262, 9.075], 13);
+  L_online = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "Imagery © Esri", maxZoom: 19 });
+  L_relief = L.imageOverlay("mbe_relief.jpg", RELIEF_BOUNDS, { attribution: 'Mbe relief: SRTM 1" (NASA/USGS)' });
+  L_online.on("tileerror", () => { if (mapMode === "auto" && lmap.hasLayer(L_online)) { lmap.removeLayer(L_online); L_relief.addTo(lmap); L_relief.bringToBack(); $("#mapStatus").textContent = "No internet: showing the Mbe relief (offline)."; } });
+  const places = [["Kanyang I", 6.2610, 9.0446], ["Kanyang II", 6.2755, 9.0540], ["Bamba", 6.2805, 9.1259], ["Bokalum", 6.3423, 9.1145], ["Baunchor", 6.3301, 9.0093],
+    ["▲ 990 m", 6.26028, 9.07806], ["▲ 983 m", 6.24750, 9.08028], ["▲ 962 m", 6.25333, 9.07556], ["▲ 950 m", 6.28167, 9.08500]];
+  for (const [n, la, lo] of places) L.circleMarker([la, lo], { radius: 3, color: "#fff", weight: 1, fillColor: "#3d3a36", fillOpacity: 1, interactive: false })
+    .bindTooltip(n, { permanent: true, direction: "right", className: "lbl place", offset: [4, 0] }).addTo(lmap);
+  ptLayer = L.layerGroup().addTo(lmap); tagLayer = L.layerGroup().addTo(lmap); tgtLayer = L.layerGroup().addTo(lmap); measLayer = L.layerGroup().addTo(lmap);
+  lmap.on("click", e => {
+    if (picking) { setPicking(false); addPoint(e.latlng.lat, e.latlng.lng, $("#ptName").value); $("#ptName").value = ""; return; }
+    if (measuring) { measurePts.push(e.latlng); drawMeasure(); return; }
+    showPopup(e.latlng);
+  });
+  lmap.on("dragstart", () => { followMe = false; });
+  applyMapMode(); renderPtMarkers(); mapTick();
+}
+function applyMapMode() {
+  if (!lmap) return;
+  for (const l of [L_online, L_relief]) if (lmap.hasLayer(l)) lmap.removeLayer(l);
+  const useOnline = mapMode === "online" || (mapMode === "auto" && navigator.onLine);
+  (useOnline ? L_online : L_relief).addTo(lmap);
+  if (!useOnline) L_relief.bringToBack();
+  $("#mapStatus").textContent = useOnline ? "Satellite imagery (online). Without internet, the Mbe relief is used." : "Mbe relief (offline, built in): terrain from 30 m elevation data, not a photo.";
+}
+function showPopup(ll, title) {
+  const d = fromMe({ lat: ll.lat, lon: ll.lng });
+  L.popup({ maxWidth: 260 }).setLatLng(ll).setContent((title ? "<b>" + escH(title) + "</b><br>" : "") + '<span class="ll">' + fmtLL(ll.lat, ll.lng) + "</span><br>" + (d || "Your position is unknown") +
+    '<br><button class="b" data-pop="add">Add point here</button><button class="b" data-pop="measure">Measure from here</button><button class="b" data-pop="copy">Copy</button>').openOn(lmap);
+  const elc = document.querySelector(".leaflet-popup-content");
+  elc.onclick = e => { const a = e.target.dataset.pop; if (!a) return;
+    if (a === "add") { lmap.closePopup(); addPoint(ll.lat, ll.lng, $("#ptName").value); $("#ptName").value = ""; }
+    else if (a === "measure") { lmap.closePopup(); startMeasure(false); measurePts = [ll]; drawMeasure(); }
+    else if (a === "copy") { navigator.clipboard?.writeText(fmtLL(ll.lat, ll.lng)).catch(() => {}); e.target.textContent = "Copied"; } };
+}
+function ptMsg(t, err) { const m = $("#ptMsg"); m.textContent = t; m.className = err ? "small err" : "mute small"; }
+function addPoint(lat, lon, name) {
+  points.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: (name || "").trim() || "Point " + (points.length + 1), lat, lon, show: true });
+  savePoints(); renderPoints(); ptMsg("Added " + points[points.length - 1].name + " (" + fmtLL(lat, lon) + ").");
+}
+function renderPtMarkers() {
+  if (!lmap) return; ptLayer.clearLayers();
+  for (const p of points) if (p.show) L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "pt-icon", html: "<div></div>", iconSize: [14, 14] }), keyboard: false })
+    .bindTooltip(escH(p.name), { permanent: true, direction: "right", className: "lbl pt", offset: [8, 0] }).addTo(ptLayer)
+    .on("click", e => { L.DomEvent.stopPropagation(e); if (!measuring && !picking) showPopup(L.latLng(p.lat, p.lon), p.name); });
+}
+function renderPoints() {
+  renderPtMarkers(); drawTarget();
+  $("#ptList").innerHTML = points.length ? points.map(p => '<div class="pt' + (targetPt === p.id ? " target" : "") + '" data-id="' + p.id + '">' +
+      '<input type="checkbox" data-act="show" ' + (p.show ? "checked" : "") + ' aria-label="Show on map"><span class="nm">' + escH(p.name) + "</span>" +
+      '<span class="acts"><button class="b" data-act="go">' + (targetPt === p.id ? "Stop" : "Go") + '</button><button class="b" data-act="center" aria-label="Show on map">◎</button><button class="b" data-act="del" aria-label="Delete">✕</button></span>' +
+      '<span class="co">' + fmtLL(p.lat, p.lon) + '</span><span class="dist" data-dist="' + p.id + '"></span></div>').join("")
+    : '<div class="mute small">No points yet.</div>';
+  updateDists();
+}
+function updateDists() { for (const p of points) { const e = document.querySelector('[data-dist="' + p.id + '"]'); if (e) e.textContent = fromMe(p) || "your position unknown (phone GPS)"; } }
+function drawTarget() {
+  if (!lmap) return; tgtLayer.clearLayers();
+  const p = points.find(x => x.id === targetPt); if (!p || !meKnown()) return;
+  const [d, b] = distBrg(phone, p);
+  L.polyline([[phone.lat, phone.lon], [p.lat, p.lon]], { color: "#c026d3", weight: 4, opacity: .9, dashArray: "10,8", interactive: false }).addTo(tgtLayer);
+  L.marker([(phone.lat + p.lat) / 2, (phone.lon + p.lon) / 2], { opacity: 0, interactive: false, keyboard: false, icon: L.divIcon({ className: "", iconSize: [0, 0] }) })
+    .bindTooltip(fmtDm(d) + " · " + cmp16(b) + " " + Math.round(b) + "°", { permanent: true, direction: "center", className: "lbl tgt" }).addTo(tgtLayer);
+}
+function drawTags() {
+  if (!lmap) return; tagLayer.clearLayers();
+  for (const t of tags.values()) {
+    if (!t.fix) continue; const fresh = Date.now() - t.fix.t < 300000;
+    const dist = meKnown() ? " · " + fmtDm(distBrg(phone, t.fix)[0]) : "";
+    L.circleMarker([t.fix.lat, t.fix.lon], { radius: 8, color: fresh ? "#1d7a4f" : "#e08a00", weight: 3, fillColor: fresh ? "#4fb286" : "#ffcc80", fillOpacity: .85, bubblingMouseEvents: false })
+      .bindTooltip("tag " + t.id + (fresh ? "" : " last fix " + agoTxt(t.fix.t)) + dist, { permanent: true, direction: "right", className: "lbl " + (fresh ? "tag" : "old"), offset: [9, 0] })
+      .on("click", () => showPopup(L.latLng(t.fix.lat, t.fix.lon), "Tag " + t.id + ", fix " + agoTxt(t.fix.t))).addTo(tagLayer);
+  }
+}
+function drawMe() {
+  if (!lmap) return;
+  if (!meKnown()) { if (meMarker) { lmap.removeLayer(meMarker); lmap.removeLayer(meCircle); meMarker = meCircle = null; } return; }
+  const ll = [phone.lat, phone.lon];
+  if (!meMarker) { meCircle = L.circle(ll, { radius: phone.acc || 10, color: "#1d6fe0", weight: 1, fillOpacity: .12, interactive: false }).addTo(lmap);
+    meMarker = L.marker(ll, { icon: L.divIcon({ className: "me-icon", html: "<div></div>", iconSize: [16, 16] }), keyboard: false, interactive: false }).bindTooltip("you", { permanent: true, direction: "right", className: "lbl", offset: [10, 0] }).addTo(lmap); }
+  else { meMarker.setLatLng(ll); meCircle.setLatLng(ll); meCircle.setRadius(phone.acc || 10); }
+  if (followMe) lmap.panTo(ll, { animate: false });
+}
+function mapTick() { if (!lmap) return; drawMe(); drawTags(); updateDists(); drawTarget(); if (measuring && measureFromMe) drawMeasure(); }
+function setPicking(on) { picking = on; $("#mapBox").classList.toggle("picking", on); $("#ptPick").textContent = on ? "Cancel pick" : "Pick on map"; if (on) ptMsg("Tap the map where the point is."); }
+function startMeasure(fromMeToo) { if (picking) setPicking(false); measuring = true; measurePts = []; measureFromMe = !!fromMeToo && meKnown(); $("#mapBox").classList.add("measuring"); $("#mapMeasure").textContent = "Stop measuring"; drawMeasure(); }
+function stopMeasure(keep) { measuring = false; $("#mapBox").classList.remove("measuring"); $("#mapMeasure").textContent = "Measure"; if (!keep) { measurePts = []; measLayer.clearLayers(); $("#measureInfo").hidden = true; } }
+function drawMeasure() {
+  measLayer.clearLayers();
+  const pts = (measureFromMe && meKnown() ? [L.latLng(phone.lat, phone.lon)] : []).concat(measurePts);
+  let total = 0; const segs = [];
+  for (let i = 1; i < pts.length; i++) { const [d, b] = distBrg({ lat: pts[i - 1].lat, lon: pts[i - 1].lng }, { lat: pts[i].lat, lon: pts[i].lng }); total += d; segs.push([d, b]); }
+  if (pts.length > 1) L.polyline(pts, { color: "#ffb300", weight: 4, dashArray: "6,6", interactive: false }).addTo(measLayer);
+  pts.forEach((p, i) => L.circleMarker(p, { radius: 6, color: "#ffb300", fillColor: "#14161f", fillOpacity: 1, weight: 3, interactive: false }).addTo(measLayer)
+    .bindTooltip(i === 0 ? (measureFromMe ? "you" : "start") : fmtDm(segs.slice(0, i).reduce((s, x) => s + x[0], 0)), { permanent: true, direction: "top", className: "lbl dist", offset: [0, -7] }));
+  const box = $("#measureInfo"); box.hidden = false;
+  const btns = '<div class="row" style="margin-top:8px">' + (pts.length > 1 ? '<button class="b" data-m="undo">Undo last</button>' : "") +
+    '<button class="b" data-m="me">' + (measureFromMe ? "Do not start at me" : "Start at me") + '</button><button class="b" data-m="clear">Clear</button>' + (measuring && pts.length > 1 ? '<button class="b primary" data-m="done">Done</button>' : "") + "</div>";
+  box.innerHTML = pts.length < 2 ? (measuring ? "Tap the map to add points" : "Measure") + (measureFromMe ? " (starts at your position)." : ".") + btns
+    : "<b>" + fmtDm(total) + "</b> total · " + segs.length + " leg" + (segs.length > 1 ? "s" : "") + "<br>" + segs.map((x, i) => (i + 1) + ": " + fmtDm(x[0]) + " " + cmp16(x[1]) + " (" + Math.round(x[1]) + "°)").join("<br>") + btns;
+}
+$("#measureInfo").onclick = e => { const a = e.target.dataset.m; if (!a) return;
+  if (a === "undo") { measurePts.pop(); drawMeasure(); } else if (a === "clear") stopMeasure(false);
+  else if (a === "done") { stopMeasure(true); drawMeasure(); }
+  else if (a === "me") { if (!meKnown() && !measureFromMe) { ptMsg("Your position is unknown: phone GPS on (More tab)?", true); return; } measureFromMe = !measureFromMe; drawMeasure(); } };
+$("#mapMeasure").onclick = () => measuring ? stopMeasure(true) : startMeasure(meKnown());
+$("#mapMe").onclick = () => { if (!meKnown()) { $("#mapStatus").textContent = "Your position is unknown: phone GPS on (More tab) and outdoors?"; return; } followMe = true; lmap.setView([phone.lat, phone.lon], Math.max(lmap.getZoom(), 16)); };
+$("#mapFull").onclick = () => { const b = $("#mapBox"); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (b.requestFullscreen) b.requestFullscreen().catch(() => {}); };
+document.addEventListener("fullscreenchange", () => setTimeout(() => lmap && lmap.invalidateSize(), 150));
+$("#mapMode").value = mapMode;
+$("#mapMode").onchange = () => { mapMode = $("#mapMode").value; try { localStorage.setItem("gascapMapMode", mapMode); } catch (e) {} applyMapMode(); };
+window.addEventListener("online", applyMapMode); window.addEventListener("offline", applyMapMode);
+$("#ptAdd").onclick = () => { const v = parseLL($("#ptCoords").value);
+  if (!v) { $("#ptCoords").classList.add("bad"); ptMsg("Could not read those coordinates. Example: 6.2610, 9.0446", true); return; }
+  $("#ptCoords").classList.remove("bad"); addPoint(v.lat, v.lon, $("#ptName").value); $("#ptCoords").value = ""; $("#ptName").value = ""; };
+$("#ptCoords").addEventListener("keydown", e => { if (e.key === "Enter") $("#ptAdd").click(); });
+$("#ptCoords").addEventListener("input", e => e.target.classList.remove("bad"));
+$("#ptPick").onclick = () => setPicking(!picking);
+$("#ptHere").onclick = () => { if (!meKnown()) { ptMsg("Your position is unknown (phone GPS off, or no fix yet).", true); return; } $("#ptCoords").value = fmtLL(phone.lat, phone.lon); ptMsg("Your position filled in (±" + Math.round(phone.acc || 0) + " m): press Add point."); };
+$("#ptList").onclick = e => { const row = e.target.closest(".pt"); if (!row) return; const p = points.find(x => x.id === row.dataset.id); if (!p) return; const a = e.target.dataset.act;
+  if (a === "show") { p.show = e.target.checked; savePoints(); renderPtMarkers(); }
+  else if (a === "go") { targetPt = targetPt === p.id ? null : p.id; if (targetPt && !meKnown()) ptMsg("The line appears once your phone has a GPS position."); renderPoints(); }
+  else if (a === "center") { followMe = false; for (const x of document.querySelectorAll("nav button")) if (x.dataset.tab === "map") x.click(); lmap.setView([p.lat, p.lon], Math.max(lmap.getZoom(), 16)); window.scrollTo(0, 0); }
+  else if (a === "del") { if (confirm("Delete " + p.name + "?")) { points = points.filter(x => x !== p); if (targetPt === p.id) targetPt = null; savePoints(); renderPoints(); } } };
+for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => { if (b.dataset.tab === "map") { mapInit(); setTimeout(() => { lmap.invalidateSize(); mapTick(); }, 60); } });
+renderPoints();
+setInterval(mapTick, 2000);
+
 /* ---------- start ---------- */
-if (location.hash === "#demo") demo();
+if (location.hash === "#demo" || location.hash === "#demo-mbe") demo();
 rebuildFromSession(); renderTags(); renderGrid(); renderMore(); gpsStart();
 $("#feedCount").textContent = sess.events.length + " events this walk";
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});

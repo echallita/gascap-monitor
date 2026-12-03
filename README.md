@@ -25,7 +25,7 @@ GasCap Monitor is a small app that runs in the phone's web browser. A GasCap (th
 
 The phone can only use USB from a web page that comes from a secure (https) web address. GitHub Pages gives you one for free. You do this once; afterwards the phone keeps a copy and works without internet.
 
-You need the app's files (7 files): `index.html`, `manifest.webmanifest`, `sw.js`, `icon.svg`, `icon-192.png`, `icon-512.png` and this guide (`README.md`).
+You need the app's files: `index.html`, `manifest.webmanifest`, `sw.js`, `icon.svg`, `icon-192.png`, `icon-512.png`, `mbe_relief.jpg`, this guide (`README.md`), and the **`leaflet` folder** (the map library: `leaflet.js`, `leaflet.css`, `LICENSE` and an `images` folder).
 
 ### Way A: with the GitHub website (no commands, easiest)
 
@@ -33,7 +33,7 @@ You need the app's files (7 files): `index.html`, `manifest.webmanifest`, `sw.js
 2. Top right, click **+** → **New repository**.
 3. Repository name: `gascap-monitor`. Choose **Public** (free GitHub Pages needs a public repository; the files contain no data, only the app). Leave "Add a README file" **unticked**. Click **Create repository**.
 4. On the next page, click the link **uploading an existing file**.
-5. Open the folder with the 7 files on your laptop, select all 7, and drag them into the browser window. Wait until all 7 are listed.
+5. Open the folder with the app files on your laptop, select all the files **and the `leaflet` folder**, and drag them into the browser window. Wait until they are all listed (the `leaflet` folder shows as `leaflet/...` entries).
 6. At the bottom, click **Commit changes**.
 7. Click **Settings** (top of the repository page) → **Pages** (left menu).
 8. Under "Build and deployment": Source **Deploy from a branch**, Branch **main**, folder **/ (root)**. Click **Save**.
@@ -43,7 +43,7 @@ You need the app's files (7 files): `index.html`, `manifest.webmanifest`, `sw.js
 ### Way B: with git commands (for people used to the command line)
 
 1. Do steps 1-3 of Way A (create the empty `gascap-monitor` repository, no README).
-2. On the laptop, open **PowerShell** and go to the folder with the 7 files, for example:
+2. On the laptop, open **PowerShell** and go to the folder with the app files, for example:
 
    ```powershell
    cd "$env:USERPROFILE\Claude_repo_local\gascap-monitor"
@@ -145,6 +145,16 @@ The GasCap can read a tag's own memory (its positions, air pressure, battery and
 - Tap **Stop** to end a download. One download start a minute, only on the **868** band, not while a scan runs.
 - A download tells the tag that those pages are collected, so the drone will not fetch them again (they stay in the tag's memory).
 - The data shows where the animal has been: never post the CSV anywhere public.
+
+### Map (offline Mbe map, your points, distances)
+
+- **Map** tab: the map of the Mbe Mountains is **built into the app** (terrain colours, shading, 50 m contour lines, villages and summits), so it works with **no internet**. With internet, **Map: auto** shows satellite imagery instead; choose **Mbe relief** to always use the built-in map. The relief comes from 30 m elevation data: it is not a photo, and it looks soft when zoomed in very close.
+- **You** are the blue dot (with the GPS accuracy circle). **◎ Me** centres the map on you and follows you.
+- **Tags with a GPS fix** show as circles with their ID and distance from you: **green** = fix heard in the last 5 minutes, **orange** = an older fix ("last fix 12 min ago").
+- **Add a point:** type coordinates (`6.2610, 9.0446` or `6°15'40"N 9°02'41"E`) and tap **Add point**; or **Pick on map** and tap the spot; or **My position** to save where you stand. Each point shows its distance and direction from you, updated as you walk. **Go** draws a line from you to the point; **◎** shows it on the map.
+- **Tap the map** anywhere: its coordinates and distance from you, with **Add point here**, **Measure from here** and **Copy**.
+- **Measure:** tap points on the map; it shows each leg and the total. It starts at your position when the GPS is on (**Do not start at me** to change).
+- Points stay on the phone. Distances are straight lines, not walking distances. The phone app does not know where the drone is: for the drone, use the PangoTag Field Tracker on the laptop.
 
 ### Other tabs (optional)
 
